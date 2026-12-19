@@ -1,0 +1,11 @@
+node_modules/
+.growth/
+.env*
+*.sqlite*
+.history-data
+
+.DS_Store
+*.pem
+*.key
+*.log
+__pycache__/

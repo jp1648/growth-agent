@@ -1,0 +1,21 @@
+{
+  "name": "growth-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deterministic organic growth agent with mock clients and offline campaign replays",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node cli.mjs",
+    "demo": "node cli.mjs replay examples/launch.json",
+    "schemas": "node cli.mjs schemas",
+    "test": "node --test",
+    "backtest": "node evaluation/evaluate.mjs",
+    "benchmarks": "node evaluation/benchmarks.mjs"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "kind": "trajectory",
+  "posts": 7430,
+  "eligible": 7430,
+  "saturated": 5403,
+  "windows": 743,
+  "uncontested": 0,
+  "compared": 743,
+  "zero": 0,
+  "negative": 9,
+  "belowThreshold": null,
+  "methods": {
+    "agent": {
+      "avgGain": 12135.2853,
+      "bestSharePct": 32.3146,
+      "winnerPct": 13.7281,
+      "agentMinusMethodPP": 0,
+      "paired95PP": [
+        0,
+        0
+      ]
+    },
+    "likes": {
+      "avgGain": 45856.4778,
+      "bestSharePct": 86.6945,
+      "winnerPct": 67.0256,
+      "agentMinusMethodPP": -54.38,
+      "paired95PP": [
+        -57.536,
+        -51.1473
+      ]
+    },
+    "velocity": {
+      "avgGain": 44760.3917,
+      "bestSharePct": 84.7292,
+      "winnerPct": 62.8533,
+      "agentMinusMethodPP": -52.4146,
+      "paired95PP": [
+        -55.5165,
+        -49.336
+      ]
+    },
+    "uncapped": {
+      "avgGain": 44760.3917,
+      "bestSharePct": 84.7292,
+      "winnerPct": 62.8533,
+      "agentMinusMethodPP": -52.4146,
+      "paired95PP": [
+        -55.5165,
+        -49.336
+      ]
+    },
+    "random": {
+      "avgGain": 9233.1921,
+      "bestSharePct": 23.7475,
+      "winnerPct": 10,
+      "agentMinusMethodPP": 8.567,
+      "paired95PP": [
+        6.1475,
+        10.9753
+      ]
+    }
+  }
+}

@@ -1,0 +1,188 @@
+[
+  {
+    "request": {
+      "version": 1,
+      "client": "mock",
+      "now": "2026-12-17T12:00:00Z",
+      "mode": "review",
+      "approve": []
+    },
+    "feed": {
+      "signals": [
+        {
+          "id": "101",
+          "author": "demo_ai",
+          "createdAt": "2026-12-17T11:49:00Z",
+          "text": "ChatGPT memory is wild. My ChatGPT knows what makes me laugh.",
+          "likes": 54,
+          "replies": 18,
+          "reposts": 5,
+          "language": "en",
+          "kind": "original",
+          "sensitive": false
+        },
+        {
+          "id": "102",
+          "author": "demo_builder",
+          "createdAt": "2026-12-17T11:38:00Z",
+          "text": "What is your favorite weekend project?",
+          "likes": 24,
+          "replies": 12,
+          "reposts": 3,
+          "language": "en",
+          "kind": "original",
+          "sensitive": false
+        },
+        {
+          "id": "103",
+          "author": "demo_social",
+          "createdAt": "2026-12-17T11:42:00Z",
+          "text": "Anyone else miss random chat?",
+          "likes": 22,
+          "replies": 4,
+          "reposts": 1,
+          "language": "en",
+          "kind": "original",
+          "sensitive": false
+        },
+        {
+          "id": "104",
+          "author": "demo_skip",
+          "createdAt": "2026-12-17T11:58:00Z",
+          "text": "Personality test for teens",
+          "likes": 9500,
+          "replies": 300,
+          "reposts": 450,
+          "language": "en",
+          "kind": "original",
+          "sensitive": false
+        }
+      ],
+      "results": []
+    }
+  },
+  {
+    "request": {
+      "version": 1,
+      "client": "mock",
+      "now": "2026-12-17T12:05:00Z",
+      "mode": "review",
+      "approve": [
+        "5170ea0f5b6142f6fcd16f04b35a7fd248369920899126b034ef9b2e6321d0f1"
+      ]
+    }
+  },
+  {
+    "request": {
+      "version": 1,
+      "client": "mock",
+      "now": "2026-12-17T12:15:00Z",
+      "mode": "review",
+      "approve": []
+    }
+  },
+  {
+    "request": {
+      "version": 1,
+      "client": "mock",
+      "now": "2026-12-17T13:00:00Z",
+      "mode": "auto",
+      "approve": []
+    },
+    "feed": {
+      "signals": [],
+      "results": [
+        {
+          "postId": "mock_5170ea0f5b6142f6",
+          "metrics": {
+            "impressions": 2000,
+            "clicks": 120,
+            "joins": 58,
+            "matches": 42
+          }
+        }
+      ]
+    }
+  },
+  {
+    "request": {
+      "version": 1,
+      "client": "mock",
+      "now": "2026-12-17T19:00:00Z",
+      "mode": "auto",
+      "approve": []
+    },
+    "feed": {
+      "signals": [
+        {
+          "id": "next_101",
+          "author": "demo_ai",
+          "createdAt": "2026-12-17T18:49:00Z",
+          "text": "ChatGPT memory is wild. My ChatGPT knows what makes me laugh.",
+          "likes": 54,
+          "replies": 18,
+          "reposts": 5,
+          "language": "en",
+          "kind": "original",
+          "sensitive": false
+        },
+        {
+          "id": "next_102",
+          "author": "demo_builder",
+          "createdAt": "2026-12-17T18:38:00Z",
+          "text": "What is your favorite weekend project?",
+          "likes": 24,
+          "replies": 12,
+          "reposts": 3,
+          "language": "en",
+          "kind": "original",
+          "sensitive": false
+        },
+        {
+          "id": "next_103",
+          "author": "demo_social",
+          "createdAt": "2026-12-17T18:42:00Z",
+          "text": "Anyone else miss random chat?",
+          "likes": 22,
+          "replies": 4,
+          "reposts": 1,
+          "language": "en",
+          "kind": "original",
+          "sensitive": false
+        },
+        {
+          "id": "next_104",
+          "author": "demo_skip",
+          "createdAt": "2026-12-17T18:58:00Z",
+          "text": "Personality test for teens",
+          "likes": 9500,
+          "replies": 300,
+          "reposts": 450,
+          "language": "en",
+          "kind": "original",
+          "sensitive": false
+        }
+      ],
+      "results": [
+        {
+          "postId": "mock_5170ea0f5b6142f6",
+          "metrics": {
+            "impressions": 2000,
+            "clicks": 120,
+            "joins": 58,
+            "matches": 42
+          }
+        }
+      ]
+    }
+  },
+  {
+    "request": {
+      "version": 1,
+      "client": "mock",
+      "now": "2026-12-17T19:15:00Z",
+      "mode": "auto",
+      "approve": []
+    }
+  }
+]

@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "kind": "text",
+  "posts": 999,
+  "eligible": 996,
+  "saturated": 0,
+  "windows": 297,
+  "uncontested": 69,
+  "compared": 228,
+  "zero": 7,
+  "negative": 0,
+  "belowThreshold": 126,
+  "methods": {
+    "agent": {
+      "avgGain": 9.9298,
+      "bestSharePct": 39.6798,
+      "winnerPct": 31.2217,
+      "agentMinusMethodPP": 0,
+      "paired95PP": [
+        0,
+        0
+      ]
+    },
+    "keywords": {
+      "avgGain": 15.2895,
+      "bestSharePct": 45.233,
+      "winnerPct": 37.5566,
+      "agentMinusMethodPP": -5.5532,
+      "paired95PP": [
+        -12.8434,
+        1.4808
+      ]
+    },
+    "random": {
+      "avgGain": 11.7103,
+      "bestSharePct": 40.8923,
+      "winnerPct": 31.9435,
+      "agentMinusMethodPP": -1.2124,
+      "paired95PP": [
+        -6.5005,
+        3.9628
+      ]
+    }
+  }
+}

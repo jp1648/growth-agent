@@ -1,0 +1,53 @@
+{
+  "signals": [
+    {
+      "id": "101",
+      "author": "demo_ai",
+      "createdAt": "2026-12-17T11:49:00Z",
+      "text": "ChatGPT memory is wild. My ChatGPT knows what makes me laugh.",
+      "likes": 54,
+      "replies": 18,
+      "reposts": 5,
+      "language": "en",
+      "kind": "original",
+      "sensitive": false
+    },
+    {
+      "id": "102",
+      "author": "demo_builder",
+      "createdAt": "2026-12-17T11:38:00Z",
+      "text": "What is your favorite weekend project?",
+      "likes": 24,
+      "replies": 12,
+      "reposts": 3,
+      "language": "en",
+      "kind": "original",
+      "sensitive": false
+    },
+    {
+      "id": "103",
+      "author": "demo_social",
+      "createdAt": "2026-12-17T11:42:00Z",
+      "text": "Anyone else miss random chat?",
+      "likes": 22,
+      "replies": 4,
+      "reposts": 1,
+      "language": "en",
+      "kind": "original",
+      "sensitive": false
+    },
+    {
+      "id": "104",
+      "author": "demo_skip",
+      "createdAt": "2026-12-17T11:58:00Z",
+      "text": "Personality test for teens",
+      "likes": 9500,
+      "replies": 300,
+      "reposts": 450,
+      "language": "en",
+      "kind": "original",
+      "sensitive": false
+    }
+  ],
+  "results": []
+}
