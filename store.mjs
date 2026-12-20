@@ -13,6 +13,11 @@ export function store(file = ":memory:") {
   db.exec(
     "PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY, value TEXT NOT NULL)",
   );
+  db.exec(
+    "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+  );
+  const setting = db.prepare("SELECT value FROM settings WHERE key=?");
+  const save = db.prepare("INSERT OR REPLACE INTO settings VALUES (?,?)");
   const read = db.prepare("SELECT value FROM state WHERE id=1");
   const write = db.prepare("INSERT OR REPLACE INTO state VALUES (1,?)");
 
@@ -32,6 +37,13 @@ export function store(file = ":memory:") {
 
   return {
     snapshot,
+    get(key) {
+      const row = setting.get(key);
+      return row && JSON.parse(row.value);
+    },
+    set(key, value) {
+      save.run(key, JSON.stringify(value));
+    },
     close: () => db.close(),
     transaction(update) {
       db.exec("BEGIN IMMEDIATE");

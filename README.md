@@ -1,8 +1,8 @@
 # Growth Agent
 
-Growth Agent is a deterministic simulator for organic campaigns on X. It ranks conversations, proposes posts, applies approval and scheduling rules, and measures simulated outcomes. The sample campaign promotes Oddpair, an anonymous chat app.
+Growth Agent is a deterministic planner for organic campaigns on X. It ranks conversations, proposes posts, applies approval and scheduling rules, and measures simulated outcomes. The sample campaign promotes Oddpair, an anonymous chat app.
 
-**Offline by default.** Only mock clients are included. No credentials, network requests, or running services are needed after installation. A published receipt means the mock accepted a post. The sample destination uses the reserved `oddpair.example` domain.
+**Offline by default.** The CLI uses mock clients. The separate [review worker](WORKER.md) supports hosted simulation, read-only X previews and a gated one-post trial. No credentials, network requests, or running services are needed after installation. A published receipt means the mock accepted a post. The sample destination uses the reserved `oddpair.example` domain.
 
 ## Architecture
 
@@ -77,17 +77,9 @@ The CLI prints one JSON value to stdout. Failures return a stable error code wit
 - SQLite serializes claims. A committed reservation precedes the publisher call. On a timeout, crash or bad receipt the reservation blocks all further sends. Never blindly replay an uncertain attempt. There is no automatic reconciliation in this mock version.
 - Read cumulative metrics for seven days per post. Counts refer to unique visitors progressing through impressions, clicks, queue joins and successful matches. Repeated snapshots replace previous values. Regressive snapshots are ignored. Historical totals still inform future scores.
 
-## Replacing the mocks
+## Hosted review
 
-Inject a client bundle into `cycle(request, clients, store)`. The [client contract test](agent.test.mjs) exercises this boundary. To switch fixtures only, change the feed path. For adapter development, use another offline implementation of the same three functions.
-
-| Function | Input | Return |
-|---|---|---|
-| search | discovery query, limit and UTC time | normalized signal array |
-| publish | exact text and idempotency key | matching key and provider post ID |
-| measure | post ID, UTM campaign and UTC time | cumulative funnel or null |
-
-The mock adapter reads supplied snapshots. It makes no requests to X or Oddpair. Real execution deliberately requires adding a separate client kind to the contract and CLI, isolating live state, implementing authenticated adapters and privacy-preserving campaign attribution, and authorizing an account, spend limit and posting policy. Start with read-only shadow runs. Confirm platform rules, review actual drafts, implement receipt reconciliation and test an emergency stop before enabling writes. Never use mock approvals in a live environment.
+See [the trial runbook](WORKER.md). The HTTP service in [worker/server.mjs](worker/server.mjs) runs a single persistent worker with a protected dashboard. [runner.mjs](worker/runner.mjs) controls the mode, pause state, account check and receipt recovery. [adapter.mjs](worker/adapter.mjs) normalizes X responses and accounts for requests. Simulation selects [simulation.mjs](worker/simulation.mjs) in place of both network clients. All modes reuse the planner and queue engine. The historical evaluator has no publisher.
 
 ## Historical evaluation
 

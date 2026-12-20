@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Growth Agent · Review</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <strong><span>↗</span> Growth Agent</strong
+        ><button hidden id="logout">Lock</button>
+      </header>
+      <section id="login">
+        <small>PRIVATE WORKSPACE</small>
+        <h1>Review desk</h1>
+        <p>Sign in with your worker access key to review the next post.</p>
+        <form>
+          <label for="key">Access key</label
+          ><input
+            id="key"
+            type="password"
+            autocomplete="current-password"
+            required
+          /><button class="primary">Unlock dashboard</button>
+        </form>
+      </section>
+      <p id="notice" role="alert"></p>
+      <div id="desk" hidden>
+        <small id="mode"></small>
+        <h1>Post review</h1>
+        <p id="detail"></p>
+        <div id="actions"></div>
+        <section>
+          <small>LATEST CYCLE</small>
+          <h2 id="result"></h2>
+          <p id="stats"></p>
+        </section>
+        <div id="queue"></div>
+      </div>
+    </main>
+  </body>
+</html>

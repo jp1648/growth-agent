@@ -53,11 +53,16 @@ export const fixture = obj({
 });
 export const request = obj({
   version: z.literal(1),
-  client: z.literal("mock"),
+  client: z.enum(["mock", "simulation", "shadow", "x"]),
   now: instant,
   mode: z.enum(["preview", "review", "auto", "paused"]),
   approve: z.array(digest).max(1),
-}).refine((x) => !x.approve.length || x.mode === "review");
+})
+  .refine((x) => !x.approve.length || x.mode === "review")
+  .refine((x) => x.client === "mock" || x.mode !== "auto")
+  .refine(
+    (x) => x.client !== "shadow" || ["preview", "paused"].includes(x.mode),
+  );
 export const candidate = obj({
   signalId: key,
   author: key,
@@ -102,7 +107,7 @@ export const record = obj({
 });
 export const report = obj({
   version: z.literal(1),
-  client: z.literal("mock"),
+  client: z.enum(["mock", "simulation", "shadow", "x"]),
   now: instant,
   action: z.enum([
     "paused",

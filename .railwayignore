@@ -1,0 +1,10 @@
+.git
+.growth
+.history-data
+.env*
+node_modules
+evaluation
+*.test.mjs
+*.sqlite*
+*.key
+*.pem

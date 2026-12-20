@@ -206,7 +206,12 @@ export function rank(signals, now, stats) {
 export function fingerprint({ signalId, topic, variant, text, due, expires }) {
   return hash(JSON.stringify({ signalId, topic, variant, text, due, expires }));
 }
-export function propose(opportunities, rows, now) {
+export function propose(
+  opportunities,
+  rows,
+  now,
+  destination = "https://oddpair.example/",
+) {
   const ms = Date.parse(now);
   const recent = rows.filter(
     (r) => ms - Date.parse(r.draft.due) < SUPPRESSION_WINDOW,
@@ -231,7 +236,9 @@ export function propose(opportunities, rows, now) {
     ).slice(0, 16);
     const text =
       library[opportunity.topic].posts[variant] +
-      "\n\nOddpair · Anonymous chat for adults (18+)\nhttps://oddpair.example/?utm_source=x&utm_medium=organic&utm_campaign=" +
+      "\n\nOddpair · Anonymous chat for adults (18+)\n" +
+      destination +
+      "?utm_source=x&utm_medium=organic&utm_campaign=" +
       campaign;
     const body = {
       signalId: opportunity.signalId,

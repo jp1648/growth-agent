@@ -81,7 +81,7 @@ function reachedLimit(rows, now) {
   return attempts >= DAILY_LIMIT;
 }
 
-function plan(state, request, signals, readings, warnings) {
+function plan(state, request, signals, readings, warnings, destination) {
   const { now, mode } = request;
   if (state.now && now < state.now) throw Error("CLOCK_REVERSED");
   const { rows } = state;
@@ -113,7 +113,7 @@ function plan(state, request, signals, readings, warnings) {
     return report("uncertain");
   }
   if (reachedLimit(rows, now)) return report("limited");
-  const proposed = open ? null : propose(opportunities, rows, now);
+  const proposed = open ? null : propose(opportunities, rows, now, destination);
   if (mode === "preview") return report("preview", proposed);
   if (proposed) {
     rows.push({
@@ -162,7 +162,7 @@ async function publishReserved({ send, report }, clients, db) {
 
 /**
  * @param {unknown} input
- * @param {Omit<ReturnType<typeof import("./clients.mjs").mockClients>, "calls">} clients
+ * @param {Omit<ReturnType<typeof import("./clients.mjs").mockClients>, "calls"> | ReturnType<typeof import("./worker/adapter.mjs").adapter>} clients
  * @param {ReturnType<typeof import("./store.mjs").store>} db
  * @returns {Promise<import("zod").infer<typeof c.report>>}
  */
@@ -182,7 +182,8 @@ export async function cycle(input, clients, db) {
     warnings,
   );
   // Re-read after client calls because another worker may have reserved a draft.
-  const decide = (state) => plan(state, request, signals, readings, warnings);
+  const decide = (state) =>
+    plan(state, request, signals, readings, warnings, clients.destination);
   const result =
     mode === "preview" ? decide(db.snapshot()) : db.transaction(decide);
   return result.send ? publishReserved(result, clients, db) : result;
