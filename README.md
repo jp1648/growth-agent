@@ -26,7 +26,8 @@ flowchart LR
 | [cli.mjs](cli.mjs) | Runs one cycle, replays a scenario or exports schemas. |
 | [contracts.mjs](contracts.mjs) | Validates requests, signals, drafts, receipts and reports with Zod. |
 | [planner.mjs](planner.mjs) | Filters posts, ranks candidates, picks a template and fingerprints the draft. |
-| [engine.mjs](engine.mjs) | Coordinates approvals, scheduling, SQLite state and result tracking. |
+| [engine.mjs](engine.mjs) | Coordinates approvals, scheduling, dispatch and result tracking. |
+| [store.mjs](store.mjs) | Loads validated SQLite snapshots and commits queue changes atomically. |
 | [clients.mjs](clients.mjs) | Implements search, publish and measure using fixtures. |
 | [evaluation](evaluation/README.md) | Compares ranking rules on public historical data. The backtest never calls a publisher. |
 

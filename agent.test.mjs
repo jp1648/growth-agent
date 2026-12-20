@@ -116,10 +116,7 @@ test("finite catalog fits, rotates, and never interpolates outside text", () => 
       }
       assert.equal(p.variant, i);
       assert.ok(p.text.length <= 280);
-      assert.match(
-        p.text,
-        /18\+.*\nhttps:\/\/oddpair\.example\//,
-      );
+      assert.match(p.text, /18\+.*\nhttps:\/\/oddpair\.example\//);
       rows.push({ draft: p });
     }
   }
@@ -291,4 +288,26 @@ test("review takes over a scheduled auto draft before dispatch", async (t) => {
   assert.equal((await run(15, "review")).queue[0].status, "pending");
   assert.equal(client.calls.length, 0);
   assert.equal((await run(16, "review", [r.proposed.id])).action, "published");
+});
+
+test("preview simulates expiry without writes and pause skips clients", async (t) => {
+  const { db, client, run } = setup(t);
+  await run();
+  const saved = db.snapshot();
+  db.transaction = () =>
+    assert.fail("read-only mode opened a write transaction");
+  assert.equal((await run(181, "preview")).queue[0].status, "expired");
+  client.search = async () => assert.fail("paused search");
+  assert.equal((await run(181, "paused")).queue[0].status, "scheduled");
+  assert.deepEqual(db.snapshot(), saved);
+  assert.equal(client.calls.length, 0);
+});
+
+test("invalid persisted timestamps fail closed before discovery", async (t) => {
+  const { db, client, run } = setup(t);
+  db.transaction((state) => {
+    state.now = "yesterday";
+  });
+  client.search = async () => assert.fail("invalid state must stop discovery");
+  await assert.rejects(run(), /STATE_FAILURE/);
 });

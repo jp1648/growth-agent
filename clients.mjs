@@ -2,6 +2,9 @@ import * as c from "./contracts.mjs";
 export function mockClients(input) {
   const data = c.fixture.parse(input);
   const calls = [];
+  const metrics = new Map(
+    data.results.map((result) => [result.postId, result.metrics]),
+  );
   return {
     kind: "mock",
     calls,
@@ -16,7 +19,7 @@ export function mockClients(input) {
     },
     async measure(input) {
       const { postId } = c.measurement.parse(input);
-      return data.results.find((r) => r.postId === postId)?.metrics ?? null;
+      return metrics.get(postId) ?? null;
     },
   };
 }

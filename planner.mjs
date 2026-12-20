@@ -1,5 +1,14 @@
 import { createHash } from "node:crypto";
 import { candidate, draft } from "./contracts.mjs";
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+const SUPPRESSION_WINDOW = 7 * 24 * HOUR;
+const DRAFT_DELAY = 15 * MINUTE;
+const DRAFT_LIFETIME = 3 * HOUR;
+export const MAX_AGE_MINUTES = 360;
+export const MIN_SCORE = 35;
+export const VELOCITY_CAP = 40;
+
 const library = {
   memory: {
     terms: [
@@ -62,22 +71,20 @@ const library = {
       "How are you testing whether people want a second session? I'm working on that question for my own chat project, Oddpair.",
   },
 };
-export const queries = Object.values(library).map(
-  (x) =>
-    "(" +
-    x.terms.map((t) => '"' + t + '"').join(" OR ") +
-    ") lang:en -is:retweet -is:reply",
-);
+export const queries = Object.values(library).map(({ terms }) => {
+  const phrases = terms.map((term) => `"${term}"`).join(" OR ");
+  return `(${phrases}) lang:en -is:retweet -is:reply`;
+});
 export const iso = (ms) => new Date(ms).toISOString().replace(".000Z", "Z");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 export function performance(rows) {
   return Object.keys(library).map((topic) => {
     const totals = { topic, clicks: 0, matches: 0, bonus: 0 };
-    for (const r of rows)
-      if (r.draft.topic === topic && r.metrics) {
-        totals.clicks += r.metrics.clicks;
-        totals.matches += r.metrics.matches;
-      }
+    for (const { draft, metrics } of rows) {
+      if (draft.topic !== topic || !metrics) continue;
+      totals.clicks += metrics.clicks;
+      totals.matches += metrics.matches;
+    }
     // Shrink small samples toward a 10% prior. A score can lose its baseline bonus.
     totals.bonus = Math.round(
       (30 * (totals.matches + 2)) / (totals.clicks + 20),
@@ -85,98 +92,116 @@ export function performance(rows) {
     return totals;
   });
 }
-// Shared by the production planner and the historical evaluator.
 export function momentum(s, age) {
   const rate =
     (60 * (s.likes + 3 * s.replies + 4 * s.reposts)) / Math.max(15, age);
   return {
     rate,
-    velocity: Math.min(40, Math.floor(rate / 10)),
-    freshness: Math.floor((360 - age) / 18),
+    velocity: Math.min(VELOCITY_CAP, Math.floor(rate / 10)),
+    freshness: Math.floor((MAX_AGE_MINUTES - age) / 18),
   };
 }
-// The existing policy score still controls eligibility. This separate continuous
-// priority preserves differences among posts beyond the policy's velocity cap.
-export function priority(s, now, age, relevance = 15, bonus = 3) {
-  const hours = Math.max(0.25, age / 60);
+function engagementPace(signal, now, ageMinutes) {
+  const hours = Math.max(0.25, ageMinutes / 60);
   const weight = Math.min(1, 0.25 + 0.75 * Math.max(0, hours - 2));
-  const volume = (m) => m.likes + weight * (m.replies + m.reposts);
-  const lifetime = volume(s) / hours;
+  const volume = ({ likes, replies, reposts }) =>
+    likes + weight * (replies + reposts);
+  const lifetime = volume(signal) / hours;
+  const { previous } = signal;
   let recent = lifetime;
-  if (s.previous) {
-    const minutes = (Date.parse(now) - Date.parse(s.previous.at)) / 60000;
-    if (!(minutes > 0 && minutes <= age)) throw Error("invalid prior snapshot");
+  if (previous) {
+    const minutes = (Date.parse(now) - Date.parse(previous.at)) / MINUTE;
+    if (!(minutes > 0 && minutes <= ageMinutes))
+      throw Error("invalid prior snapshot");
     if (minutes >= 5 && minutes <= 30)
-      recent = (Math.max(0, volume(s) - volume(s.previous)) * 60) / minutes;
+      recent = (Math.max(0, volume(signal) - volume(previous)) * 60) / minutes;
   }
-  const pace = (0.7 * recent + 0.3 * lifetime) * hours ** 0.4;
-  const text = s.text ?? "";
-  // Treat numbers in the content as a weak tie-breaker. Ignore URL and handle digits.
+  return (0.7 * recent + 0.3 * lifetime) * hours ** 0.4;
+}
+
+function textTieBreaker(text) {
   const body = text.replace(/https?:\/\/\S+/gi, "").replace(/@\w+/g, "");
   const illustrated = /\p{Extended_Pictographic}/u.test(body);
-  const cold =
-    0.2 * Number(/\d/.test(body)) * (illustrated ? 1 : -1) +
-    Number(illustrated) +
-    Number(/https?:\/\//i.test(text));
-  return bonus + relevance + 12 * Math.log1p(pace) + (pace === 0 ? cold : 0);
+  const numberBonus = /\d/.test(body) ? (illustrated ? 0.2 : -0.2) : 0;
+  return numberBonus + Number(illustrated) + Number(/https?:\/\//i.test(text));
 }
+
+// Continuous priority distinguishes fast posts above the eligibility score's cap.
+export function priority(signal, now, age, relevance = 15, bonus = 3) {
+  const pace = engagementPace(signal, now, age);
+  const activity =
+    pace === 0 ? textTieBreaker(signal.text ?? "") : 12 * Math.log1p(pace);
+  return bonus + relevance + activity;
+}
+
+function matchTopic(rawText) {
+  const text = " " + rawText.toLowerCase().replace(/[^a-z0-9]+/g, " ") + " ";
+  if (
+    /\b(minors?|teens?|underage|suicide|self harm|nsfw|tragedy|died|death)\b/.test(
+      text,
+    )
+  )
+    return null;
+  let best = null;
+  for (const [topic, { terms }] of Object.entries(library)) {
+    const evidence = terms.filter((term) => text.includes(` ${term} `));
+    if (evidence.length > (best?.evidence.length ?? 0))
+      best = { topic, evidence };
+  }
+  return best;
+}
+
+/**
+ * @param {import("zod").infer<typeof import("./contracts.mjs").signals>} signals
+ * @param {string} now
+ * @param {ReturnType<typeof performance>} stats
+ */
 export function rank(signals, now, stats) {
   const results = [];
-  for (const s of signals) {
-    const age = (Date.parse(now) - Date.parse(s.createdAt)) / 60000;
+  const current = Date.parse(now);
+  for (const signal of signals) {
+    const age = (current - Date.parse(signal.createdAt)) / MINUTE;
     if (
       age < 0 ||
-      age >= 360 ||
-      s.kind !== "original" ||
-      s.sensitive ||
-      s.language !== "en"
+      age >= MAX_AGE_MINUTES ||
+      signal.kind !== "original" ||
+      signal.sensitive ||
+      signal.language !== "en"
     )
       continue;
-    const text = " " + s.text.toLowerCase().replace(/[^a-z0-9]+/g, " ") + " ";
-    if (
-      /\b(minors?|teens?|underage|suicide|self harm|nsfw|tragedy|died|death)\b/.test(
-        text,
-      )
-    )
-      continue;
-    const [topic, evidence] = Object.entries(library)
-      .map(([k, v]) => [k, v.terms.filter((t) => text.includes(" " + t + " "))])
-      .sort((a, b) => b[1].length - a[1].length)[0];
-    if (!evidence.length) continue;
-    const { velocity, freshness } = momentum(s, age);
-    const performance = stats.find((x) => x.topic === topic).bonus;
+    const match = matchTopic(signal.text);
+    if (!match) continue;
+    const { topic, evidence } = match;
+    const { velocity, freshness } = momentum(signal, age);
+    const relevance = Math.min(30, evidence.length * 15);
+    const { bonus } = stats.find((stat) => stat.topic === topic);
     results.push(
       candidate.parse({
-        signalId: s.id,
-        author: s.author,
+        signalId: signal.id,
+        author: signal.author,
         topic,
         ageMinutes: Math.floor(age),
-        priority: priority(
-          s,
-          now,
-          age,
-          Math.min(30, evidence.length * 15),
-          performance,
-        ),
-        score:
-          Math.min(30, evidence.length * 15) +
-          freshness +
-          velocity +
-          performance,
+        priority: priority(signal, now, age, relevance, bonus),
+        score: relevance + freshness + velocity + bonus,
         evidence,
         velocity,
-        performance,
+        performance: bonus,
         replyForReview: library[topic].reply,
       }),
     );
   }
-  const seen = new Set();
-  return results
-    .sort(
-      (a, b) => b.priority - a.priority || (a.signalId < b.signalId ? -1 : 1),
-    )
-    .filter((x) => !seen.has(x.author) && seen.add(x.author))
-    .slice(0, 10);
+  results.sort(
+    (a, b) => b.priority - a.priority || (a.signalId < b.signalId ? -1 : 1),
+  );
+  const authors = new Set();
+  const picks = [];
+  for (const result of results) {
+    if (authors.has(result.author)) continue;
+    authors.add(result.author);
+    picks.push(result);
+    if (picks.length === 10) break;
+  }
+  return picks;
 }
 export function fingerprint({ signalId, topic, variant, text, due, expires }) {
   return hash(JSON.stringify({ signalId, topic, variant, text, due, expires }));
@@ -184,29 +209,33 @@ export function fingerprint({ signalId, topic, variant, text, due, expires }) {
 export function propose(opportunities, rows, now) {
   const ms = Date.parse(now);
   const recent = rows.filter(
-    (r) => ms - Date.parse(r.draft.due) < 7 * 86400000,
+    (r) => ms - Date.parse(r.draft.due) < SUPPRESSION_WINDOW,
   );
-  for (const o of opportunities) {
-    if (o.score < 35 || recent.some((r) => r.draft.signalId === o.signalId))
+  for (const opportunity of opportunities) {
+    if (
+      opportunity.score < MIN_SCORE ||
+      recent.some((r) => r.draft.signalId === opportunity.signalId)
+    )
       continue;
-    const variant = library[o.topic].posts.findIndex(
+    const variant = library[opportunity.topic].posts.findIndex(
       (_, v) =>
-        !recent.some((r) => r.draft.topic === o.topic && r.draft.variant === v),
+        !recent.some(
+          (r) => r.draft.topic === opportunity.topic && r.draft.variant === v,
+        ),
     );
     if (variant < 0) continue;
-    const due = iso(ms + 15 * 60000),
-      expires = iso(ms + 3 * 3600000);
-    const campaign = hash([o.signalId, o.topic, variant, due].join("|")).slice(
-      0,
-      16,
-    );
+    const due = iso(ms + DRAFT_DELAY),
+      expires = iso(ms + DRAFT_LIFETIME);
+    const campaign = hash(
+      [opportunity.signalId, opportunity.topic, variant, due].join("|"),
+    ).slice(0, 16);
     const text =
-      library[o.topic].posts[variant] +
+      library[opportunity.topic].posts[variant] +
       "\n\nOddpair · Anonymous chat for adults (18+)\nhttps://oddpair.example/?utm_source=x&utm_medium=organic&utm_campaign=" +
       campaign;
     const body = {
-      signalId: o.signalId,
-      topic: o.topic,
+      signalId: opportunity.signalId,
+      topic: opportunity.topic,
       variant,
       text,
       due,

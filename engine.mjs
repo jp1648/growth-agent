@@ -1,180 +1,189 @@
 import * as c from "./contracts.mjs";
-import {
-  rank,
-  queries,
-  performance,
-  propose,
-  fingerprint,
-} from "./planner.mjs";
-import { DatabaseSync } from "node:sqlite";
-export function store(file = ":memory:") {
-  const db = new DatabaseSync(file);
-  db.exec(
-    "PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS state (id INTEGER PRIMARY KEY, value TEXT NOT NULL)",
-  );
-  const read = db.prepare("SELECT value FROM state WHERE id=1");
-  const write = db.prepare("INSERT OR REPLACE INTO state VALUES (1,?)");
-  return {
-    close: () => db.close(),
-    transaction(fn) {
-      db.exec("BEGIN IMMEDIATE");
-      try {
-        const state = JSON.parse(read.get()?.value ?? '{"now":null,"rows":[]}');
-        state.rows = state.rows.map((r) => c.record.parse(r));
-        if (state.rows.some((r) => fingerprint(r.draft) !== r.draft.id))
-          throw Error("STATE_FAILURE");
-        const result = fn(state);
-        write.run(JSON.stringify(state));
-        db.exec("COMMIT");
-        return result;
-      } catch (e) {
-        db.exec("ROLLBACK");
-        throw e;
-      }
-    },
-  };
+import { rank, queries, performance, propose } from "./planner.mjs";
+export { store } from "./store.mjs";
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const MEASUREMENT_WINDOW = 7 * DAY;
+const COOLDOWN = 6 * HOUR;
+const DAILY_LIMIT = 2;
+
+async function discover(clients, now) {
+  try {
+    const query = c.discovery.parse({
+      now,
+      language: "en",
+      limit: 500,
+      queries,
+    });
+    return c.signals.parse(await clients.search(query));
+  } catch (cause) {
+    throw Error("CLIENT_FAILURE", { cause });
+  }
 }
-export async function cycle(input, clients, db) {
-  const req = c.request.parse(input);
-  if (clients.kind !== req.client) throw Error("CLIENT_FAILURE");
-  const { now, mode } = req;
-  const ms = Date.parse(now);
-  const warnings = new Set();
-  const snapshot = db.transaction((s) => s.rows);
+
+async function measureRecentPosts(clients, rows, now, warnings) {
   const readings = new Map();
-  let signals = [];
-  if (mode !== "paused") {
+  const cutoff = Date.parse(now) - MEASUREMENT_WINDOW;
+  for (const { status, attemptedAt, postId, draft } of rows) {
+    if (status !== "published" || Date.parse(attemptedAt) <= cutoff) continue;
     try {
-      signals = c.signals.parse(
-        await clients.search(
-          c.discovery.parse({ now, language: "en", limit: 500, queries }),
-        ),
-      );
+      const link = new URL(draft.text.split("\n").at(-1));
+      const campaign = link.searchParams.get("utm_campaign");
+      const request = c.measurement.parse({ now, postId, campaign });
+      const metrics = c.metrics
+        .nullable()
+        .parse(await clients.measure(request));
+      if (metrics) readings.set(postId, metrics);
     } catch {
-      throw Error("CLIENT_FAILURE");
-    }
-    for (const row of snapshot.filter(
-      (r) =>
-        r.status === "published" &&
-        ms - Date.parse(r.attemptedAt) < 7 * 86400000,
-    )) {
-      try {
-        const m = c.metrics.nullable().parse(
-          await clients.measure(
-            c.measurement.parse({
-              now,
-              postId: row.postId,
-              campaign: new URL(
-                row.draft.text.split("\n").at(-1),
-              ).searchParams.get("utm_campaign"),
-            }),
-          ),
-        );
-        if (m) readings.set(row.postId, m);
-      } catch {
-        warnings.add("metrics_unavailable");
-      }
+      warnings.add("metrics_unavailable");
     }
   }
-  const result = db.transaction((state) => {
-    if (state.now && now < state.now) throw Error("CLOCK_REVERSED");
-    const rows = mode === "preview" ? structuredClone(state.rows) : state.rows;
-    function output(action, opportunities = [], proposed = null) {
-      return c.report.parse({
-        version: 1,
-        client: req.client,
-        now,
-        action,
-        scanned: signals.length,
-        opportunities,
-        proposed,
-        queue: rows,
-        performance: performance(rows),
-        warnings: [...warnings],
-      });
-    }
-    if (mode === "paused") return output("paused");
-    if (mode !== "preview") state.now = now;
-    const isOpen = (r) =>
-      ["pending", "scheduled", "approved"].includes(r.status);
-    for (const r of rows) {
-      if (isOpen(r) && r.draft.expires <= now) r.status = "expired";
-      const m = readings.get(r.postId);
-      if (!m) continue;
-      if (r.metrics && Object.keys(m).some((k) => m[k] < r.metrics[k]))
-        warnings.add("metrics_regression");
-      else r.metrics = m;
-    }
-    const opportunities = rank(signals, now, performance(rows));
-    const open = rows.find(isOpen);
-    if (mode === "review" && open?.status === "scheduled")
-      open.status = "pending";
-    if (req.approve.length) {
-      if (open?.status !== "pending" || open.draft.id !== req.approve[0])
-        throw Error("INVALID_APPROVAL");
-      open.status = "approved";
-    }
-    if (rows.some((r) => r.status === "reserved")) {
-      warnings.add("unconfirmed_publish");
-      return output("uncertain", opportunities);
-    }
-    const recent = rows.filter(
-      (r) => r.attemptedAt && ms - Date.parse(r.attemptedAt) < 86400000,
-    );
+  return readings;
+}
+
+const isOpen = (row) =>
+  ["pending", "scheduled", "approved"].includes(row.status);
+
+function refreshQueue(rows, now, readings, warnings) {
+  for (const row of rows) {
+    if (isOpen(row) && row.draft.expires <= now) row.status = "expired";
+    const metrics = readings.get(row.postId);
+    if (!metrics) continue;
     if (
-      recent.length >= 2 ||
-      recent.some((r) => ms - Date.parse(r.attemptedAt) < 6 * 3600000)
-    )
-      return output("limited", opportunities);
-    const proposed = open ? null : propose(opportunities, rows, now);
-    if (mode === "preview") return output("preview", opportunities, proposed);
-    if (proposed)
-      rows.push(
-        c.record.parse({
-          draft: proposed,
-          status: mode === "auto" ? "scheduled" : "pending",
-          attemptedAt: null,
-          postId: null,
-          metrics: null,
-        }),
-      );
-    if (
-      ["approved", "scheduled"].includes(open?.status) &&
-      open.draft.due <= now
+      row.metrics &&
+      Object.keys(metrics).some((key) => metrics[key] < row.metrics[key])
     ) {
-      // Commit reservation BEFORE crossing the publisher boundary. Never retry on ambiguity.
-      open.status = "reserved";
-      open.attemptedAt = now;
-      return { send: open.draft, report: output("uncertain", opportunities) };
+      warnings.add("metrics_regression");
+      continue;
     }
-    return output(
-      open || proposed ? "waiting" : "empty",
+    row.metrics = metrics;
+  }
+}
+
+function applyReview(open, approval) {
+  if (open?.status === "scheduled") open.status = "pending";
+  if (!approval) return;
+  if (open?.status !== "pending" || open.draft.id !== approval)
+    throw Error("INVALID_APPROVAL");
+  open.status = "approved";
+}
+
+function reachedLimit(rows, now) {
+  const current = Date.parse(now);
+  let attempts = 0;
+  for (const { attemptedAt } of rows) {
+    if (!attemptedAt) continue;
+    const age = current - Date.parse(attemptedAt);
+    if (age < COOLDOWN) return true;
+    if (age < DAY) attempts++;
+  }
+  return attempts >= DAILY_LIMIT;
+}
+
+function plan(state, request, signals, readings, warnings) {
+  const { now, mode } = request;
+  if (state.now && now < state.now) throw Error("CLOCK_REVERSED");
+  const { rows } = state;
+  if (mode !== "paused") refreshQueue(rows, now, readings, warnings);
+  const stats = performance(rows);
+  const opportunities = rank(signals, now, stats);
+
+  function report(action, proposed = null) {
+    return c.report.parse({
+      version: 1,
+      client: request.client,
+      now,
+      action,
+      scanned: signals.length,
       opportunities,
       proposed,
-    );
-  });
-  if (!result.send) return result;
-  const { id, text } = result.send;
-  const report = result.report;
-  try {
-    const receipt = c.receipt.parse(
-      await clients.publish(c.publish.parse({ idempotencyKey: id, text })),
-    );
-    if (receipt.idempotencyKey !== id) throw Error("MISMATCH");
-    report.queue = db.transaction((state) => {
-      const row = state.rows.find((r) => r.draft.id === id);
-      if (
-        row?.status !== "reserved" ||
-        state.rows.some((r) => r.postId === receipt.postId)
-      )
-        throw Error("MISMATCH");
-      row.postId = receipt.postId;
-      row.status = "published";
-      return state.rows;
+      queue: rows,
+      performance: stats,
+      warnings: [...warnings],
     });
+  }
+
+  if (mode === "paused") return report("paused");
+  if (mode !== "preview") state.now = now;
+  const open = rows.find(isOpen);
+  if (mode === "review") applyReview(open, request.approve[0]);
+  if (rows.some((row) => row.status === "reserved")) {
+    warnings.add("unconfirmed_publish");
+    return report("uncertain");
+  }
+  if (reachedLimit(rows, now)) return report("limited");
+  const proposed = open ? null : propose(opportunities, rows, now);
+  if (mode === "preview") return report("preview", proposed);
+  if (proposed) {
+    rows.push({
+      draft: proposed,
+      status: mode === "auto" ? "scheduled" : "pending",
+      attemptedAt: null,
+      postId: null,
+      metrics: null,
+    });
+    return report("waiting", proposed);
+  }
+  if (!open) return report("empty");
+  if (open.status === "pending" || open.draft.due > now)
+    return report("waiting");
+
+  // Commit before calling the publisher so an ambiguous response cannot trigger a retry.
+  open.status = "reserved";
+  open.attemptedAt = now;
+  return { send: open.draft, report: report("uncertain") };
+}
+
+function confirmPublication(rows, id, postId) {
+  const row = rows.find((row) => row.draft.id === id);
+  if (row?.status !== "reserved" || rows.some((row) => row.postId === postId))
+    throw Error("MISMATCH");
+  row.postId = postId;
+  row.status = "published";
+  return rows;
+}
+
+async function publishReserved({ send, report }, clients, db) {
+  const { id, text } = send;
+  try {
+    const request = c.publish.parse({ idempotencyKey: id, text });
+    const receipt = c.receipt.parse(await clients.publish(request));
+    if (receipt.idempotencyKey !== id) throw Error("MISMATCH");
+    report.queue = db.transaction(({ rows }) =>
+      confirmPublication(rows, id, receipt.postId),
+    );
     report.action = "published";
   } catch {
     report.warnings.push("unconfirmed_publish");
   }
   return c.report.parse(report);
+}
+
+/**
+ * @param {unknown} input
+ * @param {Omit<ReturnType<typeof import("./clients.mjs").mockClients>, "calls">} clients
+ * @param {ReturnType<typeof import("./store.mjs").store>} db
+ * @returns {Promise<import("zod").infer<typeof c.report>>}
+ */
+export async function cycle(input, clients, db) {
+  const request = c.request.parse(input);
+  if (clients.kind !== request.client) throw Error("CLIENT_FAILURE");
+  const { now, mode } = request;
+  const snapshot = db.snapshot();
+  const warnings = new Set();
+  if (mode === "paused")
+    return plan(snapshot, request, [], new Map(), warnings);
+  const signals = await discover(clients, now);
+  const readings = await measureRecentPosts(
+    clients,
+    snapshot.rows,
+    now,
+    warnings,
+  );
+  // Re-read after client calls because another worker may have reserved a draft.
+  const decide = (state) => plan(state, request, signals, readings, warnings);
+  const result =
+    mode === "preview" ? decide(db.snapshot()) : db.transaction(decide);
+  return result.send ? publishReserved(result, clients, db) : result;
 }

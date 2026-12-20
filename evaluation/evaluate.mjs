@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { signal, instant } from "../contracts.mjs";
-import { rank, performance, momentum, priority } from "../planner.mjs";
+import {
+  rank,
+  performance,
+  momentum,
+  priority,
+  MAX_AGE_MINUTES,
+  MIN_SCORE,
+  VELOCITY_CAP,
+} from "../planner.mjs";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
@@ -80,59 +88,63 @@ export const summary = z.strictObject({
   }),
 });
 
-// This function never receives outcomes. One pick per independent window.
-export function decide(items, now, kind) {
-  const eligible = [];
-  for (const {
+function scorePost(
+  { id, createdAt, observedAt, counts, content, previous },
+  now,
+  kind,
+) {
+  const age = delta(now, createdAt);
+  if (
+    age < 0 ||
+    age >= MAX_AGE_MINUTES ||
+    observedAt > now ||
+    observedAt < createdAt
+  )
+    throw Error("invalid snapshot time");
+  if ((kind === "trajectory") !== !content) throw Error("wrong content mode");
+  if (kind === "text" && (total(counts) !== 0 || previous))
+    throw Error("snapshot leakage");
+
+  const candidate = content
+    ? rank(
+        [{ id, createdAt, ...counts, ...content, previous }],
+        now,
+        neutral,
+      )[0]
+    : null;
+  if (content && !candidate) return null;
+  const { rate, velocity, freshness } = momentum(counts, age);
+  const original = candidate?.score ?? velocity + freshness;
+  const scores = {
     id,
-    createdAt,
-    observedAt,
-    counts,
-    content,
-    previous,
-  } of items) {
-    const age = delta(now, createdAt);
-    if (age < 0 || age >= 360 || observedAt > now || observedAt < createdAt)
-      throw Error("invalid snapshot time");
-    if ((kind === "trajectory") !== !content) throw Error("wrong content mode");
-    if (kind === "text" && (total(counts) !== 0 || previous))
-      throw Error("snapshot leakage");
-    const { rate, velocity, freshness } = momentum(counts, age);
-    const c = content
-      ? rank(
-          [{ id, createdAt, ...counts, ...content, previous }],
-          now,
-          neutral,
-        )[0]
-      : null;
-    if (content && !c) continue;
-    eligible.push({
-      id,
-      agent: c?.priority ?? priority({ ...counts, previous }, now, age),
-      original: c?.score ?? velocity + freshness,
-      ...(content ? { keywords: Math.min(2, c.evidence.length) } : {}),
-      ...(kind !== "text"
-        ? {
-            likes: counts.likes,
-            velocity: rate,
-            uncapped:
-              (c?.score ?? velocity + freshness) -
-              velocity +
-              Math.floor(rate / 10),
-          }
-        : {}),
-      saturated: velocity === 40,
-    });
+    agent: candidate?.priority ?? priority({ ...counts, previous }, now, age),
+    original,
+  };
+  if (candidate) scores.keywords = Math.min(2, candidate.evidence.length);
+  if (kind !== "text") {
+    scores.likes = counts.likes;
+    scores.velocity = rate;
+    scores.uncapped = original - velocity + Math.floor(rate / 10);
   }
-  if (!eligible.length) return { eligible, picks: {} };
+  return { ...scores, saturated: velocity === VELOCITY_CAP };
+}
+
+export function decide(items, now, kind) {
+  const eligible = items
+    .map((item) => scorePost(item, now, kind))
+    .filter(Boolean);
   const picks = {};
-  for (const k of Object.keys(eligible[0]).filter(
-    (k) => !["id", "saturated"].includes(k),
-  )) {
-    const sorted = [...eligible].sort(
-      (a, b) => b[k] - a[k] || (a.id < b.id ? -1 : 1),
-    );
-    picks[k] = sorted[0].id;
+  for (const method of Object.keys(eligible[0] ?? {})) {
+    if (method === "id" || method === "saturated") continue;
+    let best = eligible[0];
+    for (const post of eligible) {
+      if (
+        post[method] > best[method] ||
+        (post[method] === best[method] && post.id < best.id)
+      )
+        best = post;
+    }
+    picks[method] = best.id;
   }
   return { eligible, picks };
 }
@@ -140,107 +152,132 @@ export function decide(items, now, kind) {
 function interval(values) {
   let seed = 2166136261;
   const samples = [];
-  for (let b = 0; b < 2000; b++) {
-    let s = 0;
+  const resamples = 2000;
+  for (let b = 0; b < resamples; b++) {
+    let sampleTotal = 0;
     for (let i = 0; i < values.length; i++) {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      s += values[Math.floor((seed / 4294967296) * values.length)];
+      sampleTotal += values[Math.floor((seed / 4294967296) * values.length)];
     }
-    samples.push(s / values.length);
+    samples.push(sampleTotal / values.length);
   }
   samples.sort((a, b) => a - b);
-  return [round(samples[50]), round(samples[1949])];
+  const tail = Math.floor(resamples * 0.025);
+  return [round(samples[tail]), round(samples[resamples - 1 - tail])];
 }
-export function evaluate(input) {
-  const { windows, kind } = archive.parse(input);
-  const seen = new Set(),
-    results = [];
-  let eligible = 0,
-    saturated = 0,
-    abstain = 0,
-    negative = 0,
-    zero = 0,
-    uncontested = 0;
-  for (const { items, now } of windows) {
-    const outcomes = new Map();
-    const features = items.map(({ outcome, ...x }) => {
-      if (seen.has(x.id)) throw Error("repeated post");
-      seen.add(x.id);
-      if (
-        kind === "text"
-          ? outcome.at !== null
-          : delta(outcome.at, now) !== 1440 || x.observedAt !== now
-      )
-        throw Error("invalid horizon");
-      outcomes.set(x.id, outcome.counts);
-      return x;
-    });
-    const decision = decide(features, now, kind);
-    const pool = decision.eligible;
-    eligible += pool.length;
-    saturated += pool.filter((x) => x.saturated).length;
-    if (pool.length < 2) {
-      uncontested++;
-      continue;
-    }
-    if (kind !== "trajectory" && pool.every((x) => x.original < 35)) abstain++;
-    const current = new Map(features.map((x) => [x.id, x.counts]));
-    const y = new Map(
-      pool.map(({ id }) => {
-        const growth = total(outcomes.get(id)) - total(current.get(id));
-        if (growth < 0) negative++;
-        return [id, Math.max(0, growth)];
-      }),
-    );
-    const best = Math.max(...y.values());
-    if (!best) zero++;
-    const record = {};
-    for (const [name, id] of Object.entries(decision.picks)) {
-      const gain = y.get(id);
-      record[name] = {
-        gain,
-        share: best ? gain / best : 0,
-        hit: Number(gain === best && best > 0),
-      };
-    }
-    record.random = {
-      gain: mean([...y.values()]),
-      share: best ? mean([...y.values()]) / best : 0,
-      hit: best
-        ? [...y.values()].filter((n) => n === best).length / pool.length
-        : 0,
-    };
-    results.push({ best, record });
+function separateOutcomes({ items, now }, kind, seen) {
+  const growth = new Map();
+  const features = [];
+  for (const { outcome, ...post } of items) {
+    if (seen.has(post.id)) throw Error("repeated post");
+    seen.add(post.id);
+    const valid =
+      kind === "text"
+        ? outcome.at === null
+        : delta(outcome.at, now) === 24 * 60 && post.observedAt === now;
+    if (!valid) throw Error("invalid horizon");
+    growth.set(post.id, total(outcome.counts) - total(post.counts));
+    features.push(post);
   }
-  if (!results.length || zero === results.length)
-    throw Error("no informative windows");
+  return { features, growth };
+}
+
+function comparePicks(picks, gains) {
+  const values = [...gains.values()];
+  const best = Math.max(...values);
+  const record = {};
+  for (const [name, id] of Object.entries(picks)) {
+    const gain = gains.get(id);
+    record[name] = {
+      gain,
+      share: best ? gain / best : 0,
+      hit: Number(gain === best && best > 0),
+    };
+  }
+  // Use the exact expectation so random selection adds no sampling noise.
+  const average = mean(values);
+  record.random = {
+    gain: average,
+    share: best ? average / best : 0,
+    hit: best
+      ? values.filter((value) => value === best).length / values.length
+      : 0,
+  };
+  return { best, record };
+}
+
+function summarizeMethods(results) {
+  const active = results.filter((result) => result.best > 0);
+  if (!active.length) throw Error("no informative windows");
   const methods = {};
-  for (const k of Object.keys(results[0].record)) {
-    const active = results.filter((r) => r.best > 0);
+  for (const method of Object.keys(results[0].record)) {
     const diff = active.map(
-      (r) => 100 * (r.record.agent.share - r.record[k].share),
+      ({ record }) => 100 * (record.agent.share - record[method].share),
     );
-    methods[k] = {
-      avgGain: round(mean(results.map((r) => r.record[k].gain))),
-      bestSharePct: round(100 * mean(active.map((r) => r.record[k].share))),
-      winnerPct: round(100 * mean(active.map((r) => r.record[k].hit))),
+    methods[method] = {
+      avgGain: round(mean(results.map(({ record }) => record[method].gain))),
+      bestSharePct: round(
+        100 * mean(active.map(({ record }) => record[method].share)),
+      ),
+      winnerPct: round(
+        100 * mean(active.map(({ record }) => record[method].hit)),
+      ),
       agentMinusMethodPP: round(mean(diff)),
       paired95PP: interval(diff),
     };
+  }
+  return methods;
+}
+
+/**
+ * @param {unknown} input
+ * @returns {z.infer<typeof summary>}
+ */
+export function evaluate(input) {
+  const { windows, kind } = archive.parse(input);
+  const seen = new Set();
+  const results = [];
+  const counts = {
+    eligible: 0,
+    saturated: 0,
+    uncontested: 0,
+    zero: 0,
+    negative: 0,
+  };
+  let belowThreshold = 0;
+  for (const window of windows) {
+    const { features, growth } = separateOutcomes(window, kind, seen);
+    const { eligible, picks } = decide(features, window.now, kind);
+    counts.eligible += eligible.length;
+    counts.saturated += eligible.filter((post) => post.saturated).length;
+    if (eligible.length < 2) {
+      counts.uncontested++;
+      continue;
+    }
+    if (
+      kind !== "trajectory" &&
+      eligible.every((post) => post.original < MIN_SCORE)
+    )
+      belowThreshold++;
+    const gains = new Map();
+    for (const { id } of eligible) {
+      const gain = growth.get(id);
+      if (gain < 0) counts.negative++;
+      gains.set(id, Math.max(0, gain));
+    }
+    const result = comparePicks(picks, gains);
+    if (!result.best) counts.zero++;
+    results.push(result);
   }
   return summary.parse({
     version: 1,
     kind,
     posts: seen.size,
-    eligible,
-    saturated,
+    ...counts,
     windows: windows.length,
-    uncontested,
     compared: results.length,
-    zero,
-    negative,
-    belowThreshold: kind === "trajectory" ? null : abstain,
-    methods,
+    belowThreshold: kind === "trajectory" ? null : belowThreshold,
+    methods: summarizeMethods(results),
   });
 }
 if (

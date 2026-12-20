@@ -11,6 +11,8 @@ const reports = Object.fromEntries(
 );
 const audit = JSON.parse(readFileSync(local("results/audit.json"), "utf8"));
 for (const row of Object.values(audit)) summary.parse(row.validation);
+// HTML parsers recognize closing script tags even inside JSON strings.
+const inlineJSON = (value) => JSON.stringify(value).replaceAll("<", "\\u003c");
 const page = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Growth Agent · Historical benchmarks</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;max-width:960px;padding:40px 5%;background:#f8f7f2;color:#162e34;font:16px/1.5 system-ui}header{font:600 12px monospace;letter-spacing:2px;border-bottom:1px solid;padding-bottom:16px}h1{font-size:clamp(32px,5vw,52px);letter-spacing:-.05em;line-height:1.06;margin:30px 0 12px}p{margin:12px 0 20px}section{border:1px solid #c9d2cd;border-radius:18px;background:white;padding:24px}label,small{font-size:14px}select{padding:9px;border:1px solid #b1bcb9;border-radius:8px;font:inherit;background:#fff;color:inherit;margin:0 8px 8px 0}label{display:inline-grid;gap:4px}#chart{margin:18px 0}.row{display:grid;grid-template-columns:150px 1fr 78px;gap:12px;align-items:center;padding:9px 0;font-size:15px}.row strong{text-align:right;font-variant-numeric:tabular-nums}.track{background:#eff2f1;border-radius:5px}.fill{background:#267770;height:19px;border-radius:5px}.agent{background:#c3532f}.uncapped{background:#7561c2}aside{border-left:4px solid #c3532f;padding-left:16px;margin:24px 0}a{color:#12665c}summary{cursor:pointer;font-weight:650}table{border-collapse:collapse;width:100%;font-size:14px}td,th{text-align:left;padding:8px 2px;border-bottom:1px solid #ccc}footer{font-size:14px;margin:22px 0} @media(max-width:560px){.row{grid-template-columns:100px 1fr 58px;font-size:13px;gap:5px}section{padding:14px}body{padding:24px 4%}select{max-width:100%}}
@@ -30,8 +32,8 @@ const page = `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="v
 <footer><strong>What’s missing</strong><p id="limits"></p>
 Sources &nbsp; <a href="https://doi.org/10.7910/DVN/K0RQTM">Slaughter et al. · Harvard Dataverse</a> &nbsp; · &nbsp; <a href="https://huggingface.co/datasets/deberain/ChatGPT-Tweets">ChatGPT-Tweets</a> &nbsp; · &nbsp; <a href="README.md">Method and reproduction</a></footer>
 <script>
-const data=${JSON.stringify(reports)}
-const audit=${JSON.stringify(audit)}
+const data=${inlineJSON(reports)}
+const audit=${inlineJSON(audit)}
 const $=id=>document.getElementById(id)
 const labels={agent:'Revised agent',original:'Original agent',uncapped:'Uncapped trial',velocity:'Raw velocity',likes:'Current likes',keywords:'Keywords',random:'Random'}
 function render(){
