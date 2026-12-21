@@ -1,3 +1,4 @@
+import { defaults, topics, outcome, summarize, explore } from "./editorial.mjs";
 import { z } from "zod";
 import { cycle } from "../engine.mjs";
 import { iso } from "../planner.mjs";
@@ -7,8 +8,10 @@ import { simulator } from "./simulation.mjs";
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const postId = z.string().regex(/^\d{1,20}$/);
 export const command = z.union([
+  z.strictObject({ action: z.literal("topics"), terms: topics }),
+  z.strictObject({ action: z.literal("outcome"), result: outcome }),
   z.strictObject({
-    action: z.enum(["start", "pause", "tick", "advance", "reset"]),
+    action: z.enum(["start", "pause", "tick", "advance", "reset", "scan"]),
   }),
   z.strictObject({ action: z.enum(["approve", "reject"]), id: digest }),
   z.strictObject({ action: z.literal("reconcile"), id: digest, postId }),
@@ -75,10 +78,14 @@ export function runner(env, db, now = Date.now) {
     canSend: () => running() && (simulated || kind === "x"),
   });
   let busy = false;
+  const terms = () => topics.parse(db.get("topics") ?? defaults);
   function status() {
     return {
       kind,
       account: api.account,
+      ...(kind === "shadow"
+        ? { terms: terms(), rates: summarize(db.get("outcomes") ?? []) }
+        : {}),
       running: running(),
       busy,
       now: utc(clock()),
@@ -121,6 +128,11 @@ export function runner(env, db, now = Date.now) {
   }
 
   async function tick(approval) {
+    if (kind === "shadow") {
+      if (approval) throw Error("read only");
+      db.set("last", await explore(clients, utc(clock()), terms()));
+      return;
+    }
     const rows = db.snapshot().rows;
     const blocked = rows.some((row) => row.status === "reserved");
     const published = rows.find((row) => row.status === "published");
@@ -138,7 +150,7 @@ export function runner(env, db, now = Date.now) {
       version: 1,
       client: kind,
       now: utc(clock()),
-      mode: kind === "shadow" ? "preview" : "review",
+      mode: "review",
       approve: approval ? [approval] : [],
     };
     const pending = rows.find((row) => row.status === "pending");
@@ -181,14 +193,13 @@ export function runner(env, db, now = Date.now) {
       ? { ...clients, search: async () => [] }
       : clients;
     const report = await cycle(request, client, db);
-    const { action, scanned, opportunities, warnings, proposed } = report;
+    const { action, scanned, opportunities, warnings } = report;
     db.set("last", {
       action,
       now: request.now,
       scanned,
       top: opportunities[0]?.score ?? null,
       warnings,
-      preview: kind === "shadow" ? proposed : null,
     });
     if (
       action === "uncertain" ||
@@ -204,9 +215,36 @@ export function runner(env, db, now = Date.now) {
       return status();
     }
     if (busy) throw Error("busy");
+    if (cmd.action === "topics" || cmd.action === "outcome") {
+      if (kind !== "shadow") throw Error("editorial only");
+      if (cmd.action === "topics") {
+        if (running()) throw Error("pause first");
+        db.transaction(() => {
+          db.set("topics", cmd.terms);
+          db.set("last", null);
+          db.set("observations", []);
+        });
+      } else {
+        const rows = db.get("outcomes") ?? [];
+        const others = rows.filter((row) => row.postId !== cmd.result.postId);
+        db.set("outcomes", [...others, cmd.result]);
+      }
+      return status();
+    }
     busy = true;
     try {
-      if (cmd.action === "reset") {
+      if (cmd.action === "scan") {
+        if (kind !== "shadow" || running()) throw Error("paused shadow only");
+        // Never persist a running schedule for a single scan, even if the process exits mid-request.
+        const once = adapter({
+          ...api,
+          kind,
+          db,
+          canSend: () => false,
+          request: (path) => api.request(path, undefined, true),
+        });
+        db.set("last", await explore(once, utc(clock()), terms()));
+      } else if (cmd.action === "reset") {
         if (!simulated || running()) throw Error("reset disabled");
         db.transaction((state) => {
           state.rows = [];

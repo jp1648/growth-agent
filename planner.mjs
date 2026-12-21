@@ -134,7 +134,7 @@ export function priority(signal, now, age, relevance = 15, bonus = 3) {
   return bonus + relevance + activity;
 }
 
-function matchTopic(rawText) {
+function matchTopic(rawText, catalog) {
   const text = " " + rawText.toLowerCase().replace(/[^a-z0-9]+/g, " ") + " ";
   if (
     /\b(minors?|teens?|underage|suicide|self harm|nsfw|tragedy|died|death)\b/.test(
@@ -143,7 +143,7 @@ function matchTopic(rawText) {
   )
     return null;
   let best = null;
-  for (const [topic, { terms }] of Object.entries(library)) {
+  for (const [topic, { terms }] of Object.entries(catalog)) {
     const evidence = terms.filter((term) => text.includes(` ${term} `));
     if (evidence.length > (best?.evidence.length ?? 0))
       best = { topic, evidence };
@@ -151,12 +151,7 @@ function matchTopic(rawText) {
   return best;
 }
 
-/**
- * @param {import("zod").infer<typeof import("./contracts.mjs").signals>} signals
- * @param {string} now
- * @param {ReturnType<typeof performance>} stats
- */
-export function rank(signals, now, stats) {
+export function rankSignals(signals, now, catalog, stats) {
   const results = [];
   const current = Date.parse(now);
   for (const signal of signals) {
@@ -169,26 +164,23 @@ export function rank(signals, now, stats) {
       signal.language !== "en"
     )
       continue;
-    const match = matchTopic(signal.text);
+    const match = matchTopic(signal.text, catalog);
     if (!match) continue;
     const { topic, evidence } = match;
     const { velocity, freshness } = momentum(signal, age);
     const relevance = Math.min(30, evidence.length * 15);
     const { bonus } = stats.find((stat) => stat.topic === topic);
-    results.push(
-      candidate.parse({
-        signalId: signal.id,
-        author: signal.author,
-        topic,
-        ageMinutes: Math.floor(age),
-        priority: priority(signal, now, age, relevance, bonus),
-        score: relevance + freshness + velocity + bonus,
-        evidence,
-        velocity,
-        performance: bonus,
-        replyForReview: library[topic].reply,
-      }),
-    );
+    results.push({
+      signalId: signal.id,
+      author: signal.author,
+      topic,
+      ageMinutes: Math.floor(age),
+      priority: priority(signal, now, age, relevance, bonus),
+      score: relevance + freshness + velocity + bonus,
+      evidence,
+      velocity,
+      performance: bonus,
+    });
   }
   results.sort(
     (a, b) => b.priority - a.priority || (a.signalId < b.signalId ? -1 : 1),
@@ -203,6 +195,20 @@ export function rank(signals, now, stats) {
   }
   return picks;
 }
+/**
+ * @param {import("zod").infer<typeof import("./contracts.mjs").signals>} signals
+ * @param {string} now
+ * @param {ReturnType<typeof performance>} stats
+ */
+export function rank(signals, now, stats) {
+  return rankSignals(signals, now, library, stats).map((result) =>
+    candidate.parse({
+      ...result,
+      replyForReview: library[result.topic].reply,
+    }),
+  );
+}
+
 export function fingerprint({ signalId, topic, variant, text, due, expires }) {
   return hash(JSON.stringify({ signalId, topic, variant, text, due, expires }));
 }

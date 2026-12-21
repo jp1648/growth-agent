@@ -8,13 +8,13 @@ const MEASUREMENT_WINDOW = 7 * DAY;
 const COOLDOWN = 6 * HOUR;
 const DAILY_LIMIT = 2;
 
-async function discover(clients, now) {
+export async function discover(clients, now, searchQueries = queries) {
   try {
     const query = c.discovery.parse({
       now,
       language: "en",
       limit: 500,
-      queries,
+      queries: searchQueries,
     });
     return c.signals.parse(await clients.search(query));
   } catch (cause) {

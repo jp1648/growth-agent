@@ -105,3 +105,21 @@ input {
   border-radius: 6px;
   display: inline-block;
 }
+#queue a,
+summary {
+  display: block;
+  color: #165343;
+  margin: 14px 0;
+  font-weight: 600;
+  cursor: pointer;
+}
+#measure select {
+  display: block;
+  margin: 8px 0 18px;
+  font: inherit;
+  padding: 10px;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

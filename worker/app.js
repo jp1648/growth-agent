@@ -20,9 +20,44 @@ function render({
   now,
   last,
   queue,
+  terms,
+  rates,
   spentCents,
   error,
 }) {
+  const editorial = kind === "shadow";
+  byId("deskTitle").textContent = editorial ? "Discovery desk" : "Post review";
+  byId("editorial").hidden = byId("outcomes").hidden = !editorial;
+  if (editorial) {
+    byId("terms").value = terms.join(", ");
+    byId("terms").disabled = byId("saveTopics").disabled = running;
+    const summary = byId("rates");
+    summary.replaceChildren();
+    for (const row of rates) {
+      line(
+        summary,
+        "strong",
+        row.format +
+          " · " +
+          row.posts +
+          " posts · " +
+          row.impressions.toLocaleString() +
+          " impressions",
+      );
+      line(
+        summary,
+        "p",
+        row.repostsPerThousand +
+          " reposts / 1k · " +
+          (row.followsPerThousand == null
+            ? "Follows unknown"
+            : row.followsPerThousand +
+              " follows / 1k (" +
+              row.measuredFollows +
+              " measured posts)"),
+      );
+    }
+  }
   const simulated = kind === "simulation";
   byId("login").hidden = true;
   byId("desk").hidden = byId("logout").hidden = false;
@@ -43,11 +78,13 @@ function render({
   const controls = byId("actions");
   controls.replaceChildren();
   const action = (name) => () => request({ action: name });
+  if (editorial && !running)
+    button(controls, "Scan once · ≤5¢", action("scan"), true);
   button(
     controls,
-    running ? "Run cycle" : "Start & scan",
+    running ? "Run cycle" : editorial ? "Start every 15 min" : "Start & scan",
     action(running ? "tick" : "start"),
-    true,
+    !editorial,
   );
   button(controls, "Refresh", () => request());
   if (running) button(controls, "Pause", action("pause"));
@@ -59,7 +96,9 @@ function render({
         request({ action: "reset" });
     });
   byId("result").textContent = last
-    ? last.action.toUpperCase()
+    ? last.action === "explore"
+      ? (last.picks[0]?.topic ?? "No qualifying topics")
+      : last.action.toUpperCase()
     : "Ready to start";
   byId("stats").textContent = last
     ? [
@@ -73,7 +112,39 @@ function render({
     : "Start a scan to find a draft. You choose what gets approved.";
   const container = byId("queue");
   container.replaceChildren();
-  if (last?.preview) queue.push({ draft: last.preview, status: "preview" });
+  if (editorial && last?.preview) {
+    line(container, "small", "PREVIOUS CAMPAIGN PREVIEW");
+    line(container, "p", last.preview.text, "copy");
+  }
+  if (editorial && last?.action === "explore") {
+    for (const pick of last.picks) {
+      const link = document.createElement("a");
+      link.href = "https://x.com/i/web/status/" + pick.signalId;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent =
+        pick.topic +
+        " · " +
+        pick.ageMinutes +
+        " min old · " +
+        pick.reposts +
+        " reposts ↗";
+      container.append(link);
+    }
+    for (const idea of last.ideas) {
+      const card = document.createElement("article");
+      container.append(card);
+      line(
+        card,
+        "small",
+        idea.format === "series"
+          ? "SERIES · RESEARCH NEEDED"
+          : idea.format.toUpperCase() + " · DRAFT",
+      );
+      line(card, "p", idea.text, "copy");
+    }
+  }
+
   for (const { draft, status, metrics, postId } of queue.reverse()) {
     const card = document.createElement("article");
     container.append(card);
@@ -141,10 +212,47 @@ async function request(command) {
     byId("notice").textContent = error.message;
   }
 }
-document.querySelector("form").onsubmit = (event) => {
+document.querySelector("#login form").onsubmit = (event) => {
   event.preventDefault();
   key = byId("key").value.trim();
   byId("key").value = "";
   request();
 };
 byId("logout").onclick = () => location.reload();
+
+byId("subjects").onsubmit = (event) => {
+  event.preventDefault();
+  const terms = byId("terms")
+    .value.toLowerCase()
+    .split(",")
+    .map((term) => term.trim());
+  if (
+    terms.length > 10 ||
+    new Set(terms).size !== terms.length ||
+    terms.some(
+      (term) =>
+        term.length < 2 ||
+        term.length > 40 ||
+        !/^[a-z0-9]+(?: [a-z0-9]+)*$/.test(term),
+    )
+  ) {
+    byId("notice").textContent =
+      "Use up to ten distinct phrases of 2–40 characters. Letters, numbers and single spaces only.";
+    return;
+  }
+  request({ action: "topics", terms });
+};
+byId("measure").onsubmit = (event) => {
+  event.preventDefault();
+  const form = new FormData(event.target);
+  request({
+    action: "outcome",
+    result: {
+      postId: form.get("postId"),
+      format: form.get("format"),
+      impressions: Number(form.get("impressions")),
+      reposts: Number(form.get("reposts")),
+      follows: form.get("follows") === "" ? null : Number(form.get("follows")),
+    },
+  });
+};

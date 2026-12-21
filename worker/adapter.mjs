@@ -141,7 +141,7 @@ export function liveTransport(env, db) {
     .min(readOnly ? 0 : 1)
     .max(5000)
     .parse(env.X_BUDGET_CENTS);
-  return async (path, body) => {
+  return async (path, body, singleScan = false) => {
     if (
       readOnly &&
       (body !== undefined || !path.startsWith("tweets/search/recent?"))
@@ -150,6 +150,7 @@ export function liveTransport(env, db) {
     const cost = body ? 20 : path.startsWith("tweets/search/") ? 5 : 1;
     if (
       db.get("running") !== true &&
+      !(readOnly && singleScan) &&
       !/^tweets\/\d+\?tweet.fields=author_id,entities$/.test(path)
     )
       throw Error("paused");

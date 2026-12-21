@@ -24,6 +24,16 @@ For Railway, deploy the Dockerfile to a dedicated service with a volume. The wor
 
 The worker checks every 30 seconds and runs a cycle after 15 minutes since the last one. Manual cycles restart that interval. A draft's due time is the earliest dispatch time. Reject expires a pending proposal. No edits, autonomous posting, replies or DMs are available here.
 
+## Multi-topic discovery
+
+In read-only shadow mode, the dashboard searches a mix of English phrases. While paused you can replace the ten starters with one to ten unique phrases (2–40 characters each, letters, digits and single spaces). Saving topics clears the prior preview and observation cache, preserves the budget and sends no requests. Use Scan once to perform one paid search and stay paused, or start a 15-minute schedule explicitly.
+
+The worker requests ten recent posts across the entire list. It retains up to three qualifying topics with links to the source posts. The top topic gets draft suggestions from a small starter library or generic prompts. A series outline needs research before use. No fetched text is included in drafts. The planner ranks activity on other posts. It cannot predict how many followers a new draft will earn.
+
+After posting manually, record each post’s ID, format, impressions, reposts and optional attributable follows at a consistent age such as 24 hours. Re-entering the same ID replaces its totals. The dashboard divides total reposts by total impressions and reports the rate per 1,000. The follow rate includes only posts with known follow counts. No results are fetched or inferred automatically. Review these rates before choosing what to try again. Keep measurements to one account per worker database.
+
+The mock and single-post publishing paths remain specific to Oddpair. Discovery ideas cannot enter their approval queues.
+
 ## Before any real API use
 
 Obtain separate approval for paid reads and public posting. Review [X automation rules](https://help.x.com/en/rules-and-policies/x-automation) and [API pricing](https://docs.x.com/x-api/getting-started/pricing). Check app permissions and set an external developer-console spend limit. The worker estimates debits conservatively per mode database using 5 cents per ten-result search, 1 cent per lookup and 20 cents per linked post. Costs can change. No refunds or automatic budget resets. Changing modes or replacing a volume creates a separate ledger.

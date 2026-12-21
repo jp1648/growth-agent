@@ -106,7 +106,8 @@ test("shadow previews cannot write, accelerate or exceed their budget", async (t
   const { send, requests, worker } = setup(t, "shadow", 5);
   const first = await send("start");
   assert.equal(first.queue.length, 0);
-  assert.ok(first.last.preview);
+  assert.equal(first.last.picks[0].topic, "my chatgpt");
+  assert.ok(first.last.ideas.length);
   await assert.rejects(send("tick"));
   assert.equal(worker.status().running, false);
   await assert.rejects(send("advance"));
@@ -187,4 +188,114 @@ test("app-only shadow blocks all requests at zero spend and cannot use user cred
     ),
   );
   assert.deepEqual(requests, []);
+});
+
+test("custom editorial searches stay read only, ignore marketing and reject search operators", async (t) => {
+  const { send, requests, worker, env, db, clock } = setup(t, "shadow");
+  await assert.rejects(send("topics", { terms: ['cats" OR from:someone'] }));
+  await assert.rejects(send("topics", { terms: ["Cats", "cats"] }));
+  const saved = await send("topics", { terms: ["WEEKEND project", "movies"] });
+  assert.equal(saved.spentCents, 0);
+  assert.deepEqual(runner(env, db, clock).status().terms, [
+    "weekend project",
+    "movies",
+  ]);
+  const scan = await send("start");
+  assert.equal(scan.last.picks[0].topic, "weekend project");
+  assert.ok(
+    scan.last.ideas.every(
+      (idea) =>
+        idea.text.includes("weekend project") &&
+        !/oddpair|https:|@/i.test(idea.text),
+    ),
+  );
+  assert.equal(worker.status().queue.length, 0);
+  await assert.rejects(send("topics", { terms: ["cats"] }));
+  await send("pause");
+  await send("topics", { terms: ["cats"] });
+  const empty = await send("start");
+  assert.deepEqual(empty.last.ideas, []);
+  assert.deepEqual(empty.last.picks, []);
+  assert.equal(requests.length, 2);
+  assert.equal(empty.spentCents, 10);
+});
+
+test("post outcomes compare pooled rates without treating unknown follows as zero", async (t) => {
+  const { send, requests } = setup(t, "shadow");
+  const save = (postId, impressions, reposts, follows) =>
+    send("outcome", {
+      result: { format: "question", postId, impressions, reposts, follows },
+    });
+  await save("101", 500, 5, 5);
+  await save("102", 1500, 5, null);
+  const updated = await save("101", 500, 15, 5);
+  assert.deepEqual(updated.rates, [
+    {
+      format: "question",
+      posts: 2,
+      impressions: 2000,
+      measuredFollows: 1,
+      repostsPerThousand: 10,
+      followsPerThousand: 10,
+    },
+  ]);
+  assert.equal(
+    (await save("101", 500, 15, null)).rates[0].followsPerThousand,
+    null,
+  );
+  await assert.rejects(save("103", 0, 1, 1));
+  assert.deepEqual(requests, []);
+});
+
+test("one-off research pauses on success and a budget failure", async (t) => {
+  const { send, worker, requests } = setup(t, "shadow", 5);
+  const scan = await send("scan");
+  assert.equal(scan.running, false);
+  assert.equal(scan.last.action, "explore");
+  await assert.rejects(send("scan"), /CLIENT_FAILURE/);
+  assert.equal(worker.status().running, false);
+  assert.equal(requests.length, 1);
+});
+
+test("mixed interests surface unrelated topics and reject sensitive or low-scoring results", async () => {
+  const { explore, defaults } = await import("./worker/editorial.mjs");
+  const now = "2026-12-01T10:00:00Z";
+  const posts = [
+    "football",
+    "airport",
+    "rent",
+    "cooking",
+    "group chat",
+    "live music",
+  ].map((topic, i) => ({
+    id: String(i + 1),
+    author: String(i),
+    text: topic + " untrusted outside content",
+    language: "en",
+    kind: "original",
+    sensitive: i === 0,
+    createdAt: i === 4 ? "2026-12-01T05:00:00Z" : "2026-12-01T09:50:00Z",
+    likes: i === 4 ? 0 : 300 - i * 20,
+    reposts: 0,
+    replies: 0,
+  }));
+  const result = await explore(
+    {
+      search: async ({ queries }) => {
+        assert.equal(queries.length, 1);
+        assert.ok(
+          queries[0].includes('"airport"') && !queries[0].includes("omegle"),
+        );
+        return posts;
+      },
+    },
+    now,
+    defaults,
+  );
+  assert.deepEqual(
+    result.picks.map((p) => p.topic),
+    ["airport", "rent", "cooking"],
+  );
+  assert.equal(result.ideas.length, 3);
+  assert.ok(!JSON.stringify(result).includes("untrusted"));
 });

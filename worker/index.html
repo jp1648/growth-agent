@@ -30,8 +30,23 @@
       <p id="notice" role="alert"></p>
       <div id="desk" hidden>
         <small id="mode"></small>
-        <h1>Post review</h1>
+        <h1 id="deskTitle">Post review</h1>
         <p id="detail"></p>
+        <section hidden id="editorial">
+          <small>DISCOVERY</small>
+          <h2>What’s worth talking about?</h2>
+          <form id="subjects">
+            <label for="terms"
+              >Up to 10 English search phrases, separated by commas</label
+            >
+            <input id="terms" required maxlength="418" />
+            <button id="saveTopics">Save topics</button>
+          </form>
+          <p>
+            Saving is free. Scan once or schedule searches at up to 5¢ each.
+            Pause before changing topics. No posts are sent.
+          </p>
+        </section>
         <div id="actions"></div>
         <section>
           <small>LATEST CYCLE</small>
@@ -39,6 +54,52 @@
           <p id="stats"></p>
         </section>
         <div id="queue"></div>
+        <section id="outcomes" hidden>
+          <small>YOUR POSTS</small>
+          <h2>Which formats earn follows?</h2>
+          <p>
+            Compare reposts and new follows per 1,000 impressions. Use the same
+            time window for each post. Leave follows empty unless you can
+            attribute them to this post.
+          </p>
+          <div id="rates"></div>
+          <details>
+            <summary>Record or update results</summary>
+            <form id="measure">
+              <label
+                >Post ID<input
+                  name="postId"
+                  required
+                  pattern="[1-9][0-9]{0,19}"
+                  inputmode="numeric"
+              /></label>
+              <label
+                >Format<select name="format">
+                  <option value="observation">Observation</option>
+                  <option value="question">Question</option>
+                  <option value="series">Series</option>
+                </select></label
+              >
+              <label
+                >Impressions<input
+                  name="impressions"
+                  required
+                  type="number"
+                  min="1"
+              /></label>
+              <label
+                >Reposts<input name="reposts" required type="number" min="0"
+              /></label>
+              <label
+                >New follows (optional)<input
+                  name="follows"
+                  type="number"
+                  min="0"
+              /></label>
+              <button>Save results</button>
+            </form>
+          </details>
+        </section>
       </div>
     </main>
   </body>
