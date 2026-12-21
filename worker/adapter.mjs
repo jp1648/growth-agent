@@ -129,14 +129,24 @@ export function adapter({
 
 // Reserve the maximum estimated charge before I/O, including uncertain requests.
 export function liveTransport(env, db) {
-  const token = z.string().min(16).parse(env.X_USER_TOKEN);
+  const readOnly = env.AGENT_MODE === "shadow";
+  const token = z
+    .string()
+    .trim()
+    .min(16)
+    .parse(readOnly ? env.X_BEARER_TOKEN : env.X_USER_TOKEN);
   const budget = z.coerce
     .number()
     .int()
-    .positive()
+    .min(readOnly ? 0 : 1)
     .max(5000)
     .parse(env.X_BUDGET_CENTS);
   return async (path, body) => {
+    if (
+      readOnly &&
+      (body !== undefined || !path.startsWith("tweets/search/recent?"))
+    )
+      throw Error("read-only search");
     const cost = body ? 20 : path.startsWith("tweets/search/") ? 5 : 1;
     if (
       db.get("running") !== true &&

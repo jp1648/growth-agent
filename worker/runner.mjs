@@ -29,7 +29,10 @@ function origin(value) {
 
 function external(env, db, kind) {
   const destination = origin(env.CAMPAIGN_ORIGIN);
-  const account = postId.parse(env.X_ACCOUNT_ID);
+  const account =
+    kind === "shadow" && !env.X_ACCOUNT_ID
+      ? "app-only"
+      : postId.parse(env.X_ACCOUNT_ID);
   const request = liveTransport(env, db);
   if (kind === "x") {
     if (env.ALLOW_ONE_POST !== account) throw Error("write gate");

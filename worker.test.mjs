@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { store } from "./store.mjs";
+import { liveTransport } from "./worker/adapter.mjs";
 import { runner } from "./worker/runner.mjs";
 import { simulator } from "./worker/simulation.mjs";
 
@@ -12,6 +13,7 @@ function setup(t, mode = "simulation", budget = 50) {
   const clock = () => time;
   const env = {
     AGENT_MODE: mode,
+    X_BEARER_TOKEN: randomUUID(),
     X_USER_TOKEN: randomUUID(),
     X_BUDGET_CENTS: String(budget),
     X_ACCOUNT_ID: "90001",
@@ -36,7 +38,10 @@ function setup(t, mode = "simulation", budget = 50) {
       );
     }
     assert.equal(url.origin, "https://api.x.com");
-    assert.equal(options.headers.Authorization, "Bearer " + env.X_USER_TOKEN);
+    assert.equal(
+      options.headers.Authorization,
+      "Bearer " + (mode === "shadow" ? env.X_BEARER_TOKEN : env.X_USER_TOKEN),
+    );
     if (url.pathname === "/2/users/me" && state.mismatch)
       return Response.json({ data: { id: "5" } });
     if (url.searchParams.get("tweet.fields") === "author_id,entities")
@@ -159,4 +164,27 @@ test("lost receipt pauses, blocks retries and can be verified by post ID", async
   const verified = await send("reconcile", { id, postId: "100000" });
   assert.equal(verified.queue[0].status, "published");
   assert.equal(requests.filter(([method]) => method === "POST").length, 1);
+});
+
+test("app-only shadow blocks all requests at zero spend and cannot use user credentials", async (t) => {
+  const { env, db, requests } = setup(t, "shadow", 0);
+  delete env.X_ACCOUNT_ID;
+  delete env.X_USER_TOKEN;
+  const trial = store();
+  t.after(() => trial.close());
+  const worker = runner(env, trial);
+  await assert.rejects(worker.execute({ action: "start" }), /CLIENT_FAILURE/);
+  assert.equal(worker.status().running, false);
+  assert.equal(worker.status().spentCents, 0);
+  const request = liveTransport({ ...env, X_BUDGET_CENTS: "100" }, db);
+  db.set("running", true);
+  await assert.rejects(request("tweets", { text: "forbidden" }), /read-only/);
+  await assert.rejects(request("users/me"), /read-only/);
+  assert.throws(() =>
+    liveTransport(
+      { ...env, X_BEARER_TOKEN: undefined, X_USER_TOKEN: randomUUID() },
+      db,
+    ),
+  );
+  assert.deepEqual(requests, []);
 });
