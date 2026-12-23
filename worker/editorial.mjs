@@ -161,6 +161,18 @@ export async function explore(client, now, input) {
     if (picks.length === 3) break;
   }
   const topic = picks[0]?.topic;
+  const ideas = ideasFor(topic);
+  return report.parse({
+    action: "explore",
+    now,
+    scanned: posts.length,
+    top: picks[0]?.score ?? null,
+    picks,
+    ideas,
+  });
+}
+
+export function ideasFor(topic) {
   const ideas = [];
   if (topic) {
     const starter = originals.get(topic);
@@ -177,12 +189,5 @@ export async function explore(client, now, input) {
       text: `Sounds fake, checks out · ${topic}\n\n[Add one surprising, verified example and its source.]`,
     });
   }
-  return report.parse({
-    action: "explore",
-    now,
-    scanned: posts.length,
-    top: picks[0]?.score ?? null,
-    picks,
-    ideas,
-  });
+  return ideas;
 }

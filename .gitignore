@@ -9,3 +9,8 @@ node_modules/
 *.key
 *.log
 __pycache__/
+
+# Only fictional examples belong in public source control.
+worker/campaigns/*
+!worker/campaigns/garden.json
+!worker/campaigns/club.json

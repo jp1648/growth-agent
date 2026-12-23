@@ -1,0 +1,72 @@
+{
+  "name": "HobbyTable",
+  "brief": "A fictional local hobby club with free workshops and member-led demonstrations.",
+  "labels": ["visits", "reservations", "attendees"],
+  "disclosure": "Free event",
+  "event": "The next club workshop starts at {time}. Bring your current project.",
+  "audiences": [
+    {
+      "name": "Photography",
+      "terms": ["film camera", "photo walk", "darkroom"],
+      "question": "Which lens would you take on a photo walk?",
+      "observation": "A photo walk makes a familiar street feel new.",
+      "reply": "Which lens would you take on a photo walk?",
+      "quote": "A photo walk makes a familiar street feel new."
+    },
+    {
+      "name": "Pottery",
+      "terms": ["clay class", "ceramics"],
+      "question": "What would you make with a single lump of clay?",
+      "observation": "A small bowl is a satisfying first project.",
+      "reply": "What would you make with a single lump of clay?",
+      "quote": "A small bowl is a satisfying first project."
+    },
+    {
+      "name": "Painting",
+      "terms": ["color palette", "watercolor"],
+      "question": "Which two colors do you always keep on your palette?",
+      "observation": "A limited palette makes every color choice deliberate.",
+      "reply": "Which two colors do you always keep on your palette?",
+      "quote": "A limited palette makes every color choice deliberate.",
+      "contexts": [
+        {
+          "intent": "Mixing the same color repeatedly",
+          "cues": ["keep mixing", "same shade"],
+          "responses": [
+            "Which pigment dominates your mixes?",
+            "Have you tried varying the ratio of the two paints?"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Woodworking",
+      "terms": ["hand tools", "wood carving"],
+      "question": "Which hand tool would you teach a beginner to use first?",
+      "observation": "A good carving starts with a sharp edge.",
+      "reply": "Which hand tool would you teach a beginner to use first?",
+      "quote": "A good carving starts with a sharp edge."
+    }
+  ],
+  "distribution": {
+    "voice": "Curious and practical. Invite members to compare creative methods.",
+    "windowsUtc": [10, 15, 20],
+    "siteFeature": true,
+    "series": [
+      {
+        "name": "Lens notes",
+        "weight": 55,
+        "audience": "Photography",
+        "placement": "standalone",
+        "direction": "Ask about favorite ways to photograph a street."
+      },
+      {
+        "name": "Palette picks",
+        "weight": 45,
+        "audience": "Painting",
+        "placement": "standalone",
+        "direction": "Ask about choosing a limited palette."
+      }
+    ]
+  }
+}

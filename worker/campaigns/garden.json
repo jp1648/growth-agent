@@ -1,0 +1,45 @@
+{
+  "name": "Windowbox",
+  "brief": "A weekly gardening letter with practical suggestions for growing herbs in small spaces.",
+  "labels": ["visits", "signups", "confirmed subscribers"],
+  "goal": 100,
+  "disclosure": "Free newsletter",
+  "audiences": [
+    {
+      "name": "Herb growers",
+      "terms": ["basil plant", "herb garden"],
+      "question": "What is the first herb you would plant on a kitchen sill? Windowbox shares ideas for small spaces.",
+      "observation": "Windowbox is a weekly letter for people whose garden fits in a kitchen window.",
+      "reply": "Which herb has earned its spot on your windowsill?",
+      "quote": "The first plant I would make space for is the one I cook with most often."
+    },
+    {
+      "name": "Balcony growers",
+      "terms": ["balcony garden", "small garden"],
+      "question": "How much can you grow on one balcony? Windowbox explores small gardens every week.",
+      "observation": "A small balcony can be a garden. Windowbox shares ideas for making room.",
+      "reply": "What has made the biggest difference in how you use the space?",
+      "quote": "I like seeing how a few pots can change a small balcony."
+    }
+  ],
+  "distribution": {
+    "voice": "Warm and practical. Ask about growing choices, never precise locations.",
+    "windowsUtc": [11, 17],
+    "series": [
+      {
+        "name": "Kitchen notes",
+        "weight": 70,
+        "placement": "standalone",
+        "audience": "Herb growers",
+        "direction": "Ask a playful question about a favorite kitchen herb."
+      },
+      {
+        "name": "Small plots",
+        "weight": 30,
+        "placement": "campaign",
+        "audience": "Balcony growers",
+        "direction": "Invite readers of small garden tips to try the newsletter."
+      }
+    ]
+  }
+}

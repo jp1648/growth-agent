@@ -1,3 +1,6 @@
+import { readSource } from "./replies.mjs";
+import { client as transport } from "./clients.mjs";
+import { reserve } from "./operations.mjs";
 import { z } from "zod";
 import { iso } from "../planner.mjs";
 import { metrics, publish, signals } from "../contracts.mjs";
@@ -8,8 +11,32 @@ const counts = z.object({
   reply_count: z.int().nonnegative(),
   retweet_count: z.int().nonnegative(),
 });
+const entities = z.object({
+  mentions: z
+    .array(z.object({ username: z.string(), id: id.optional() }))
+    .optional(),
+  urls: z
+    .array(z.object({ url: z.string(), expanded_url: z.string().optional() }))
+    .optional(),
+});
 const searchResult = z
   .object({
+    includes: z
+      .object({
+        users: z
+          .array(
+            z.object({
+              id,
+              username: z.string().regex(/^[a-zA-Z0-9_]{1,15}$/),
+              public_metrics: z.object({
+                followers_count: z.int().nonnegative(),
+              }),
+            }),
+          )
+          .max(10)
+          .optional(),
+      })
+      .optional(),
     meta: z.object({ result_count: z.int().min(0).max(10) }),
     data: z
       .array(
@@ -21,7 +48,14 @@ const searchResult = z
           lang: z.string(),
           possibly_sensitive: z.boolean(),
           public_metrics: counts,
-          referenced_tweets: z.array(z.object({ type: z.string() })).optional(),
+          reply_settings: z.string().optional(),
+          entities: entities.optional(),
+          note_tweet: z
+            .object({ text: z.string(), entities: entities.optional() })
+            .optional(),
+          referenced_tweets: z
+            .array(z.object({ type: z.string(), id: id.optional() }))
+            .optional(),
         }),
       )
       .default([]),
@@ -43,6 +77,7 @@ export function adapter({
   attribution,
   account,
   canSend,
+  profiles = false,
 }) {
   return {
     kind,
@@ -54,11 +89,25 @@ export function adapter({
       const params = new URLSearchParams({
         query,
         max_results: "10",
+        sort_order: "relevancy",
+        start_time: iso(
+          Math.floor((Date.parse(now) - 6 * 3600000) / 1000) * 1000,
+        ),
         "tweet.fields":
-          "author_id,created_at,lang,possibly_sensitive,public_metrics,referenced_tweets",
+          "author_id,created_at,lang,possibly_sensitive,public_metrics,referenced_tweets,note_tweet,entities,reply_settings",
       });
+      if (profiles) {
+        params.set("expansions", "author_id");
+        params.set("user.fields", "public_metrics,username");
+      }
       const result = searchResult.parse(
         await request("tweets/search/recent?" + params),
+      );
+      const creators = new Map(
+        (result.includes?.users ?? []).map((u) => [
+          u.id,
+          { username: u.username, followers: u.public_metrics.followers_count },
+        ]),
       );
       const prior = new Map(db.get("observations") ?? []);
       const next = [];
@@ -67,10 +116,12 @@ export function adapter({
         if (
           tweet.lang !== "en" ||
           tweet.possibly_sensitive ||
-          tweet.referenced_tweets?.length ||
+          tweet.referenced_tweets?.some((r) => r.type !== "quoted") ||
           tweet.author_id === account
         )
           continue;
+        const source = readSource(tweet, db);
+        if (!source) continue;
         const createdAt = iso(
           Math.floor(Date.parse(tweet.created_at) / 1000) * 1000,
         );
@@ -89,8 +140,11 @@ export function adapter({
         posts.push({
           id: tweet.id,
           author: tweet.author_id,
+          ...(creators.has(tweet.author_id)
+            ? { creator: creators.get(tweet.author_id) }
+            : {}),
           createdAt,
-          text: tweet.text,
+          ...source,
           language: "en",
           sensitive: false,
           kind: "original",
@@ -128,7 +182,7 @@ export function adapter({
 }
 
 // Reserve the maximum estimated charge before I/O, including uncertain requests.
-export function liveTransport(env, db) {
+export function liveTransport(env, db, clock = Date.now) {
   const readOnly = env.AGENT_MODE === "shadow";
   const token = z
     .string()
@@ -147,7 +201,10 @@ export function liveTransport(env, db) {
       (body !== undefined || !path.startsWith("tweets/search/recent?"))
     )
       throw Error("read-only search");
-    const cost = body ? 20 : path.startsWith("tweets/search/") ? 5 : 1;
+    const search = path.startsWith("tweets/search/");
+    const profiles =
+      search && new URLSearchParams(path.split("?")[1]).has("expansions");
+    const cost = body ? 20 : profiles ? 15 : search ? 5 : 1;
     if (
       db.get("running") !== true &&
       !(readOnly && singleScan) &&
@@ -155,11 +212,21 @@ export function liveTransport(env, db) {
     )
       throw Error("paused");
     db.transaction(() => {
-      const spent = db.get("spent") ?? 0;
-      if (spent + cost > budget) throw Error("budget");
-      db.set("spent", spent + cost);
+      reserve(
+        db,
+        budget,
+        body
+          ? "publish"
+          : profiles
+            ? "profiles"
+            : search
+              ? "research"
+              : "metrics",
+        cost,
+        clock(),
+      );
     });
-    const response = await fetch("https://api.x.com/2/" + path, {
+    const response = await transport(env, "x")("https://api.x.com/2/" + path, {
       method: body ? "POST" : "GET",
       redirect: "error",
       signal: AbortSignal.timeout(10000),

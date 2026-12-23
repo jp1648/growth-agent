@@ -32,6 +32,15 @@
         <small id="mode"></small>
         <h1 id="deskTitle">Post review</h1>
         <p id="detail"></p>
+        <nav aria-label="Dashboard sections" id="jump" hidden></nav>
+        <section hidden id="overview"></section>
+        <section hidden id="sprint"></section>
+        <section hidden id="opportunities"></section>
+        <section hidden id="creators"></section>
+        <section hidden id="experiments"></section>
+        <section hidden id="budget"></section>
+        <section hidden id="campaign"></section>
+        <section hidden id="management"></section>
         <section hidden id="editorial">
           <small>DISCOVERY</small>
           <h2>What’s worth talking about?</h2>
@@ -42,9 +51,9 @@
             <input id="terms" required maxlength="418" />
             <button id="saveTopics">Save topics</button>
           </form>
-          <p>
-            Saving is free. Scan once or schedule searches at up to 5¢ each.
-            Pause before changing topics. No posts are sent.
+          <p id="scanPrice">
+            Scan once or schedule searches at up to 5¢ each. Pause before
+            changing topics. Scanning never publishes.
           </p>
         </section>
         <div id="actions"></div>

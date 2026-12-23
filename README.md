@@ -2,7 +2,9 @@
 
 Growth Agent is a deterministic planner for organic campaigns on X. It ranks conversations, proposes posts, applies approval and scheduling rules, and measures simulated outcomes. The sample campaign promotes Oddpair, an anonymous chat app.
 
-**Offline by default.** The CLI uses mock clients. The separate [review worker](WORKER.md) supports hosted simulation, read-only X previews and a gated one-post trial. No credentials, network requests, or running services are needed after installation. A published receipt means the mock accepted a post. The sample destination uses the reserved `oddpair.example` domain.
+For product marketing, start with [managed campaigns](WORKER.md#reusable-managed-campaigns). The bundled profiles demonstrate a gardening newsletter and a hobby club. Add another JSON profile and connect its conversion counters to reuse the same worker.
+
+**Offline by default.** The CLI uses mock clients. The separate [review worker](WORKER.md) supports hosted simulation, read-only X previews, a gated one-post trial and managed publishing with a separate approval for each original post. For offline replay, no credentials, network requests, or running services are needed after installation. A published receipt means the mock accepted a post. The sample destination uses the reserved `oddpair.example` domain.
 
 ## Architecture
 

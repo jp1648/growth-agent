@@ -149,7 +149,7 @@ export function decide(items, now, kind) {
   return { eligible, picks };
 }
 // Resample paired windows. Relative-time cohorts have no calendar dates.
-function interval(values) {
+export function interval(values) {
   let seed = 2166136261;
   const samples = [];
   const resamples = 2000;
@@ -165,7 +165,7 @@ function interval(values) {
   const tail = Math.floor(resamples * 0.025);
   return [round(samples[tail]), round(samples[resamples - 1 - tail])];
 }
-function separateOutcomes({ items, now }, kind, seen) {
+export function separateOutcomes({ items, now }, kind, seen) {
   const growth = new Map();
   const features = [];
   for (const { outcome, ...post } of items) {

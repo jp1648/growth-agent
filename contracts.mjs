@@ -7,11 +7,27 @@ export const instant = z.iso
 const key = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
 const digest = z.string().regex(/^[0-9a-f]{64}$/);
 export const topic = z.enum(["memory", "strangers", "personality", "builders"]);
+export const replyStatus = z.enum([
+  "MENTION",
+  "QUOTE",
+  "UNSUMMONED",
+  "RESTRICTED",
+  "INCOMPLETE",
+  "DISCONNECTED",
+  "UNCHECKED",
+]);
 export const signal = obj({
+  apiReply: replyStatus.optional(),
+  addressed: z.boolean().optional(),
+  fullNote: z.boolean().optional(),
   id: key,
   author: key,
+  creator: obj({
+    username: z.string().regex(/^[a-zA-Z0-9_]{1,15}$/),
+    followers: count,
+  }).optional(),
   createdAt: instant,
-  text: z.string().trim().min(1).max(1500),
+  text: z.string().trim().min(1).max(25000),
   likes: count,
   replies: count,
   reposts: count,

@@ -1,3 +1,5 @@
+import { client as transport } from "./clients.mjs";
+import { campaign } from "./campaign.mjs";
 import { defaults, topics, outcome, summarize, explore } from "./editorial.mjs";
 import { z } from "zod";
 import { cycle } from "../engine.mjs";
@@ -8,6 +10,11 @@ import { simulator } from "./simulation.mjs";
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const postId = z.string().regex(/^\d{1,20}$/);
 export const command = z.union([
+  z.strictObject({ action: z.literal("mentions") }),
+  z.strictObject({
+    action: z.literal("scan"),
+    audience: z.string().min(1).max(60),
+  }),
   z.strictObject({ action: z.literal("topics"), terms: topics }),
   z.strictObject({ action: z.literal("outcome"), result: outcome }),
   z.strictObject({
@@ -30,13 +37,13 @@ function origin(value) {
   return url.href;
 }
 
-function external(env, db, kind) {
+function external(env, db, kind, clock) {
   const destination = origin(env.CAMPAIGN_ORIGIN);
   const account =
     kind === "shadow" && !env.X_ACCOUNT_ID
       ? "app-only"
       : postId.parse(env.X_ACCOUNT_ID);
-  const request = liveTransport(env, db);
+  const request = liveTransport(env, db, clock);
   if (kind === "x") {
     if (env.ALLOW_ONE_POST !== account) throw Error("write gate");
     z.string().min(32).parse(env.ATTRIBUTION_KEY);
@@ -46,12 +53,15 @@ function external(env, db, kind) {
     account,
     request,
     async attribution(campaign, method = "GET") {
-      const result = await fetch(destination + "campaign/" + campaign, {
-        method,
-        headers: { Authorization: "Bearer " + env.ATTRIBUTION_KEY },
-        signal: AbortSignal.timeout(5000),
-        redirect: "error",
-      });
+      const result = await transport(env, "analytics")(
+        destination + "campaign/" + campaign,
+        {
+          method,
+          headers: { Authorization: "Bearer " + env.ATTRIBUTION_KEY },
+          signal: AbortSignal.timeout(5000),
+          redirect: "error",
+        },
+      );
       if (!result.ok) throw Error("attribution unavailable");
       return result.json();
     },
@@ -62,9 +72,18 @@ export function runner(env, db, now = Date.now) {
   const kind = modes.parse(env.AGENT_MODE);
   const simulated = kind === "simulation";
   const clock = () => now() + (simulated ? (db.get("offset") ?? 0) : 0);
-  const api = simulated ? simulator(db, clock) : external(env, db, kind);
+  const api = simulated ? simulator(db, clock) : external(env, db, kind, clock);
   const identity = [kind, api.account, api.destination];
+  const active = kind === "shadow" ? campaign(env, db, clock) : null;
+  api.profiles = active?.profiles ?? false;
+  const prior = db.get("identity");
+  const newProject =
+    active &&
+    prior?.[0] === kind &&
+    prior[1] === api.account &&
+    db.get("campaignScope") !== active.key;
   if (
+    !newProject &&
     db.get("identity") &&
     JSON.stringify(db.get("identity")) !== JSON.stringify(identity)
   )
@@ -78,7 +97,20 @@ export function runner(env, db, now = Date.now) {
     canSend: () => running() && (simulated || kind === "x"),
   });
   let busy = false;
-  const terms = () => topics.parse(db.get("topics") ?? defaults);
+  const scope = active?.key ?? null;
+  if ((db.get("campaignScope") ?? null) !== scope)
+    db.transaction(() => {
+      db.set("campaignScope", scope);
+      db.set("running", false);
+      db.set("last", null);
+      db.set("observations", []);
+    });
+  const scan = (client, focus) =>
+    active
+      ? active.scan(client, utc(clock()), focus)
+      : explore(client, utc(clock()), terms());
+  const terms = () =>
+    active?.terms ?? topics.parse(db.get("topics") ?? defaults);
   function status() {
     return {
       kind,
@@ -130,7 +162,7 @@ export function runner(env, db, now = Date.now) {
   async function tick(approval) {
     if (kind === "shadow") {
       if (approval) throw Error("read only");
-      db.set("last", await explore(clients, utc(clock()), terms()));
+      db.set("last", await scan(clients));
       return;
     }
     const rows = db.snapshot().rows;
@@ -216,7 +248,7 @@ export function runner(env, db, now = Date.now) {
     }
     if (busy) throw Error("busy");
     if (cmd.action === "topics" || cmd.action === "outcome") {
-      if (kind !== "shadow") throw Error("editorial only");
+      if (kind !== "shadow" || active) throw Error("editorial only");
       if (cmd.action === "topics") {
         if (running()) throw Error("pause first");
         db.transaction(() => {
@@ -233,7 +265,7 @@ export function runner(env, db, now = Date.now) {
     }
     busy = true;
     try {
-      if (cmd.action === "scan") {
+      if (cmd.action === "scan" || cmd.action === "mentions") {
         if (kind !== "shadow" || running()) throw Error("paused shadow only");
         // Never persist a running schedule for a single scan, even if the process exits mid-request.
         const once = adapter({
@@ -243,7 +275,10 @@ export function runner(env, db, now = Date.now) {
           canSend: () => false,
           request: (path) => api.request(path, undefined, true),
         });
-        db.set("last", await explore(once, utc(clock()), terms()));
+        if (cmd.action === "mentions") {
+          if (!active) throw Error("No campaign");
+          await active.mentions(once, utc(clock()));
+        } else db.set("last", await scan(once, cmd.audience));
       } else if (cmd.action === "reset") {
         if (!simulated || running()) throw Error("reset disabled");
         db.transaction((state) => {

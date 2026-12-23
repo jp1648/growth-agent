@@ -58,6 +58,7 @@ label {
   color: #286754;
 }
 button,
+textarea,
 input {
   border: 1px solid #b8c7bf;
   background: white;
@@ -82,6 +83,7 @@ button.primary {
 button.primary:hover {
   background: #23705e;
 }
+textarea,
 input {
   width: 100%;
   margin-bottom: 16px;
@@ -113,7 +115,7 @@ summary {
   font-weight: 600;
   cursor: pointer;
 }
-#measure select {
+select {
   display: block;
   margin: 8px 0 18px;
   font: inherit;
@@ -122,4 +124,202 @@ summary {
 button:disabled {
   opacity: 0.5;
   cursor: default;
+}
+
+textarea {
+  resize: vertical;
+}
+.strategy {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr auto;
+  gap: 10px;
+  border-bottom: 1px solid #dbe3dc;
+  padding: 10px 0;
+  font-size: 14px;
+}
+.strategy span:last-child {
+  color: #286754;
+  font-weight: bold;
+}
+#campaign p {
+  overflow-wrap: anywhere;
+}
+[hidden] {
+  display: none !important;
+}
+#sprint progress {
+  width: 100%;
+  accent-color: #164c40;
+}
+#sprint small {
+  display: block;
+  margin-top: 18px;
+}
+main {
+  max-width: 928px;
+}
+#desk {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#desk section {
+  scroll-margin-top: 88px;
+}
+#desk a {
+  color: #145a47;
+  font-weight: 650;
+  text-underline-offset: 3px;
+}
+#jump {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #f4f6f2;
+  border-bottom: 1px solid #ced9d3;
+  padding: 5px 0;
+}
+.links {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 12px 2px;
+  font-size: 14px;
+}
+#jump button {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 9px 14px;
+}
+.stop,
+.warning {
+  border-color: #bf806d;
+  color: #942f19;
+}
+.stop:hover {
+  color: white;
+  background: #942f19;
+}
+select,
+button {
+  max-width: 100%;
+}
+:focus-visible {
+  outline: 3px solid #357a3e;
+  outline-offset: 3px;
+}
+h3 {
+  margin-bottom: 6px;
+  letter-spacing: -0.025em;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid #dbe3dc;
+  border-radius: 12px;
+  overflow: hidden;
+  gap: 1px;
+  background: #dbe3dc;
+}
+.metrics div {
+  padding: 14px;
+  background: #f7faf5;
+}
+.metrics dt {
+  font-size: 13px;
+  color: #456056;
+}
+.metrics dd {
+  margin: 0;
+  font-size: clamp(20px, 4vw, 28px);
+  line-height: 1.3;
+  letter-spacing: -0.035em;
+  font-weight: 700;
+}
+.task {
+  padding: 16px 18px;
+  background: #e8f5dd;
+  border-radius: 12px;
+  margin-top: 16px;
+  color: #173e34;
+}
+.task p {
+  margin: 8px 0;
+}
+.grid-wrap {
+  overflow-x: auto;
+  max-height: 22rem;
+}
+table {
+  text-align: left;
+  font-size: 14px;
+  border-spacing: 0;
+  width: 100%;
+  white-space: nowrap;
+}
+th,
+td {
+  padding: 10px;
+  border-bottom: 1px solid #dbe3dc;
+}
+th {
+  position: sticky;
+  top: 0;
+  background: #edf4ec;
+}
+.opportunity,
+#creators details {
+  border-top: 1px solid #dbe3dc;
+  padding: 8px 0;
+}
+.opportunity {
+  padding-top: 20px;
+}
+.opportunity h3 {
+  margin: 5px 0;
+}
+.opportunity button,
+#creators button {
+  font-size: 14px;
+  padding: 9px 12px;
+}
+.opportunity details {
+  padding: 0 14px;
+  background: #f7faf5;
+  border-radius: 12px;
+}
+.opportunity summary {
+  padding: 10px 0;
+}
+.opportunity details p {
+  margin: 4px 0 0;
+  padding-bottom: 16px;
+}
+#management h3 {
+  border-top: 1px solid #dbe3dc;
+  padding-top: 24px;
+}
+#management small {
+  display: block;
+  margin-top: 20px;
+}
+@media (max-width: 570px) {
+  main {
+    padding-inline: 14px;
+  }
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .metrics div {
+    padding: 10px;
+  }
+  .strategy {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) auto;
+  }
+}
+#notice.success {
+  color: #165343;
 }

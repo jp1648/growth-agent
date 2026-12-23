@@ -63,3 +63,16 @@ node evaluation/report.mjs
 The benchmark command defaults to the ignored `.history-data` directory. It fails on baseline drift, stale reports or any point-estimate loss. After intentional model changes use `npm run benchmarks -- "$DATA" --write` to update the aggregate results, then rebuild the HTML. The original baseline stays frozen.
 
 For new archives run `npm run --silent backtest -- "$DATA/input.json"`. The strict input and output contracts are exported as `archive` and `summary` in [evaluate.mjs](evaluate.mjs). Use `full` for actual text and early counts. Each unique post must be younger than six hours with an observation at decision time and an outcome exactly 24 hours later. An optional `previous` object carries an earlier `at` timestamp and counts for likes, replies and reposts. Use `trajectory` to omit content and `text` for zero early counts and an unknown outcome time. See [the fixture tests](evaluate.test.mjs) for complete examples. Each report is aggregate only.
+
+## Distribution and conversation suitability
+
+The [distribution report](distribution.md) compares eight strategies on the same historical archives. It includes a separate follower-count diagnostic, an activity and crowding sensitivity analysis, and a chronological cold-start subset. Use the verified data files from the reproduction steps above. Keep the original Dataverse part named `12126210` beside `mixed.json` and `text.json`. The report invokes Python 3 with PyArrow to read `data/tweet_metadata.parquet` directly from this first part. Only hashed post keys and follower counts cross the subprocess pipe. No extracted files or account identifiers are written. Follower counts have unknown observation times and are only used in the separate descriptive comparison.
+
+From the repository root, with DATA set to that directory, reproduce the checked-in aggregates and run the paired offline sprints.
+
+```sh
+node evaluation/distribution.mjs "$DATA" | diff -u evaluation/distribution.md -
+node --test evaluation/distribution.test.mjs growth-simulation.test.mjs
+```
+
+The two simulations replay the same fourteen days of a hypothetical gardening newsletter. Each uses in-memory storage, an injected clock and intercepted HTTP for OAuth, X, model and website traffic. The test submits an explicit mock approval per day, restarts the manager after scheduling standalone originals, checks safety exclusions and verifies attribution and budget outcomes. Random test credentials and nonces never affect the comparison. Cost figures in that test are simulated reservations. Its synthetic followers and conversions provide no evidence of production growth.
