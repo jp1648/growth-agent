@@ -1,5 +1,5 @@
 import { client as transport } from "./clients.mjs";
-import { operations } from "./operations.mjs";
+import { operations, discoveryEnabled } from "./operations.mjs";
 import { z } from "zod";
 
 const hour = 3600000;
@@ -161,39 +161,41 @@ export function sprint(
         await attempt("account", day, async () => {
           await insights();
         });
-      const scanCost = c.scanCents ?? 5;
-      const cadence = (c.scanCents ? 8 : 12) * hour;
-      const afford = () => {
-        const ops = operations(db, env, clock());
-        return (
-          remaining() >= 21 + scanCost &&
-          (!c.scanCents || ops.todayCents + scanCost <= ops.dailyTargetCents)
-        );
-      };
-      if (afford())
-        await attempt("discovery", cadence, async () => {
-          const focus = c.distribution
-            ? c.strategy[
-                Math.floor((clock() - start) / cadence) % c.strategy.length
-              ].topic
-            : undefined;
-          const snapshot = await scan(focus);
-          return {
-            focus,
-            follow: snapshot?.last?.picks?.length ? clock() + hour / 6 : null,
-          };
-        });
-      const follow = state().follow;
-      if (
-        follow &&
-        clock() >= follow &&
-        clock() - follow < hour / 6 &&
-        afford()
-      ) {
-        await attempt("momentum", c.scanCents ? day : hour, async () => {
-          save({ follow: null });
-          await scan(state().focus);
-        });
+      if (discoveryEnabled(env)) {
+        const scanCost = c.scanCents ?? 5;
+        const cadence = (c.scanCents ? 8 : 12) * hour;
+        const afford = () => {
+          const ops = operations(db, env, clock());
+          return (
+            remaining() >= 21 + scanCost &&
+            (!c.scanCents || ops.todayCents + scanCost <= ops.dailyTargetCents)
+          );
+        };
+        if (afford())
+          await attempt("discovery", cadence, async () => {
+            const focus = c.distribution
+              ? c.strategy[
+                  Math.floor((clock() - start) / cadence) % c.strategy.length
+                ].topic
+              : undefined;
+            const snapshot = await scan(focus);
+            return {
+              focus,
+              follow: snapshot?.last?.picks?.length ? clock() + hour / 6 : null,
+            };
+          });
+        const follow = state().follow;
+        if (
+          follow &&
+          clock() >= follow &&
+          clock() - follow < hour / 6 &&
+          afford()
+        ) {
+          await attempt("momentum", c.scanCents ? day : hour, async () => {
+            save({ follow: null });
+            await scan(state().focus);
+          });
+        }
       }
       await attempt("creative", day, async () => {
         const ranked = read().campaign.strategy;

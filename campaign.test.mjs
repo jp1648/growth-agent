@@ -260,8 +260,8 @@ async function port() {
   return p;
 }
 test(
-  "real Oddpair + Redis + two WebSocket participants → managed campaign",
-  { skip: !process.env.ODDPAIR_DIR, timeout: 20000 },
+  "real chat app + Redis + two WebSocket participants → managed campaign",
+  { skip: !process.env.CAMPAIGN_APP_DIR, timeout: 20000 },
   async (t) => {
     const redis = await port(),
       http = await port(),
@@ -286,7 +286,7 @@ test(
       "warning",
     ]);
     run(process.execPath, ["server.mjs"], {
-      cwd: process.env.ODDPAIR_DIR,
+      cwd: process.env.CAMPAIGN_APP_DIR,
       env: {
         PATH: process.env.PATH,
         PORT: String(http),
@@ -330,7 +330,7 @@ test(
     const cookie = visit.headers.get("set-cookie").split(";")[0];
     const { createRequire } = await import("node:module");
     const { resolve } = await import("node:path");
-    const WS = createRequire(resolve(process.env.ODDPAIR_DIR, "package.json"))(
+    const WS = createRequire(resolve(process.env.CAMPAIGN_APP_DIR, "package.json"))(
       "ws",
     );
     function join(cookie) {

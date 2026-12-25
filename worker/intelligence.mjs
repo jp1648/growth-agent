@@ -280,7 +280,7 @@ const campaigns = "creator-campaigns:v1";
 function holds(db) {
   return new Map(db.get(cooldown) ?? []);
 }
-function updateHolds(db, now, ids, until) {
+export function updateHolds(db, now, ids, until) {
   const remaining = holds(db);
   for (const [id, end] of remaining) if (end <= now) remaining.delete(id);
   for (const id of ids)

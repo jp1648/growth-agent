@@ -15,6 +15,8 @@ const event = z.strictObject({
   ]),
   cents: count,
 });
+export const discoveryEnabled = (env) =>
+  env.PAID_DISCOVERY === undefined || env.PAID_DISCOVERY === "on";
 const day = 86400000;
 export function enabled(db) {
   if (db.get("halted") === true) throw Error("Emergency stop");

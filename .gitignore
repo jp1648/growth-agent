@@ -1,8 +1,11 @@
 node_modules/
-.growth/
+.growth
 .env*
 *.sqlite*
 .history-data
+discovery-pages.*
+review-tech.html
+reply-rules.json
 
 .DS_Store
 *.pem
@@ -14,3 +17,4 @@ __pycache__/
 worker/campaigns/*
 !worker/campaigns/garden.json
 !worker/campaigns/club.json
+.test-pool-*/

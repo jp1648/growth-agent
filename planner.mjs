@@ -23,7 +23,7 @@ const library = {
       "Ask your AI what kind of person you would talk to until 2am. Now imagine that person is also looking for you.",
     ],
     reply:
-      "What did it get wrong about you? I built Oddpair around the idea that people should get to edit their AI's first impression.",
+      "What did it get wrong about you? What would you change about your AI's first impression?",
   },
   strangers: {
     terms: [
@@ -38,7 +38,7 @@ const library = {
       "What if the stranger on the other end of a random chat shared your most specific pet peeve?",
     ],
     reply:
-      "Would knowing one shared interest make that first message easier? That's the premise of Oddpair, a stranger chat I built.",
+      "Would knowing one shared interest make that first message easier?",
   },
   personality: {
     terms: [
@@ -53,7 +53,7 @@ const library = {
       "Which tells you more about a stranger: their favorite film or the one thing they refuse to make small talk about?",
     ],
     reply:
-      "Which part felt accurate? I built Oddpair to turn the traits you actually agree with into conversation starters.",
+      "Which part felt accurate? Which trait would make a good conversation starter?",
   },
   builders: {
     terms: [
@@ -65,10 +65,10 @@ const library = {
     ],
     posts: [
       "I built a chat site where your AI suggests your interests, you veto the embarrassing ones, and a real stranger gets to say hello.",
-      "Oddpair weighs shared interests more than shared pet peeves. Did I get that backwards?",
+      "My chat prototype weighs shared interests more than shared pet peeves. Did I get that backwards?",
     ],
     reply:
-      "How are you testing whether people want a second session? I'm working on that question for my own chat project, Oddpair.",
+      "How are you testing whether people want a second session? I'm working on that question for my own chat project.",
   },
 };
 export const queries = Object.values(library).map(({ terms }) => {
@@ -216,7 +216,7 @@ export function propose(
   opportunities,
   rows,
   now,
-  destination = "https://oddpair.example/",
+  destination = "https://chat.example/",
 ) {
   const ms = Date.parse(now);
   const recent = rows.filter(
@@ -242,7 +242,7 @@ export function propose(
     ).slice(0, 16);
     const text =
       library[opportunity.topic].posts[variant] +
-      "\n\nOddpair · Anonymous chat for adults (18+)\n" +
+      "\n\nAnonymous chat for adults (18+)\n" +
       destination +
       "?utm_source=x&utm_medium=organic&utm_campaign=" +
       campaign;

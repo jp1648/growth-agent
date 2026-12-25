@@ -15,6 +15,8 @@ function line(parent, tag, text, style = "") {
   return element;
 }
 function render({
+  paidDiscovery = true,
+  pool,
   reviewOnly,
   kind,
   management,
@@ -31,12 +33,13 @@ function render({
   error,
 }) {
   const c = management?.campaign;
-  renderCampaign(c, terms, ops?.halted);
+  renderPool(pool, management, paidDiscovery);
+  renderCampaign(c, terms, ops?.halted || !paidDiscovery);
   renderAccount(management, ops?.halted, sprint, reviewOnly);
-  renderSprint(sprint, management, spentCents, ops?.halted);
+  renderSprint(sprint, management, spentCents, ops?.halted, paidDiscovery);
   renderOverview(management, ops);
   renderBudget(kind === "simulation" ? null : ops);
-  renderResearch(management, ops?.halted);
+  renderResearch(management, ops?.halted, paidDiscovery);
   renderExperiments(c?.experiments);
   const scanCost = c?.scanCents ?? 5;
   byId("scanPrice").textContent =
@@ -44,6 +47,8 @@ function render({
     scanCost +
     "¢. Scanning never publishes." +
     (c ? "" : " Pause before changing topics.");
+  if (!paidDiscovery)
+    byId("scanPrice").textContent = "Paid discovery disabled.";
   const editorial = kind === "shadow";
   byId("deskTitle").textContent = c
     ? c.name + " campaign"
@@ -114,7 +119,7 @@ function render({
   const controls = byId("actions");
   controls.replaceChildren();
   const action = (name) => () => request({ action: name });
-  if (editorial && !running && !ops?.halted)
+  if (paidDiscovery && editorial && !running && !ops?.halted)
     button(controls, "Scan once · ≤" + scanCost + "¢", action("scan"), true);
   if (!sprint && !ops?.halted)
     button(
@@ -297,7 +302,12 @@ async function request(command, path = "/command") {
       body: JSON.stringify(command),
     });
     const data = await result.json();
-    if (!result.ok) throw Error(data.error);
+    if (!result.ok)
+      throw Error(
+        path === "/pool" && command?.action === "review"
+          ? "Draft unavailable. Check the source age, author and safety. If no cue matched, write a distinct personal reply."
+          : data.error,
+      );
     if (requestNumber !== latestRequest) return;
     if (path === "/oauth/start") return location.assign(data.url);
     render(data);
@@ -851,7 +861,7 @@ function renderCampaign(c, terms, halted) {
   if (c.event) line(panel, "p", "Event · " + c.event);
 }
 
-function renderSprint(s, m, spent, halted) {
+function renderSprint(s, m, spent, halted, paidDiscovery) {
   const panel = byId("sprint");
   panel.replaceChildren();
   panel.hidden = !s;
@@ -895,7 +905,8 @@ function renderSprint(s, m, spent, halted) {
   line(
     panel,
     "p",
-    "Scheduled discovery, daily drafts and automatic insights. Ends " +
+    (paidDiscovery ? "Scheduled discovery, " : "Paid discovery off · ") +
+      "daily drafts and automatic insights. Ends " +
       new Date(s.end).toLocaleString() +
       ". Only approved originals can be scheduled. Replies stay in review.",
   );
@@ -969,6 +980,7 @@ function renderNavigation(ops) {
   for (const [id, title] of Object.entries({
     overview: "Overview",
     sprint: "Sprint",
+    pool: "Saved accounts",
     opportunities: "Conversations",
     creators: "Creators",
     experiments: "Experiments",
@@ -1248,7 +1260,7 @@ function exclusions(parent, c) {
   logButton(parent, c, "optout", "Record opt-out");
   logButton(parent, c, "block", "Exclude permanently");
 }
-function renderResearch(m, halted) {
+function renderResearch(m, halted, paidDiscovery) {
   const intel = m?.campaign?.intelligence;
   const panel = panelFor("opportunities", intel);
   const roster = panelFor("creators", intel);
@@ -1270,7 +1282,7 @@ function renderResearch(m, halted) {
       ? num(intel.scanned) + " signals scanned · " + dateLabel(intel.updatedAt)
       : "Waiting for the first scan.",
   );
-  if (m.connected && !halted)
+  if (paidDiscovery && m.connected && !halted)
     button(
       panel,
       "Check public mentions · ≤" + m.campaign.scanCents + "¢",
@@ -1292,11 +1304,15 @@ function renderResearch(m, halted) {
     line(
       panel,
       "p",
-      manual
-        ? "On · Future scans may suggest replies to open conversations without a mention. Read the original, check you’re signed in as @" +
+      !paidDiscovery
+        ? manual
+          ? "On · Review saved accounts above. Replies require an individual decision in X."
+          : "Off · Enable to review saved accounts."
+        : manual
+          ? "On · Future scans may suggest replies to open conversations without a mention. Read the original, check you’re signed in as @" +
             m.handle +
             " and send only if welcome. X makes the final permission check."
-        : "Off · Only API-eligible posts can get drafts. Turn on to include open conversations for manual review on the next scan.",
+          : "Off · Only API-eligible posts can get drafts. Turn on to include open conversations for manual review on the next scan.",
     );
     button(
       panel,
@@ -1315,7 +1331,9 @@ function renderResearch(m, halted) {
     line(
       panel,
       "p",
-      "No current opportunities. The agent will wait for stronger evidence.",
+      paidDiscovery
+        ? "No current opportunities. The agent will wait for stronger evidence."
+        : "No active search results. Review the saved accounts queue instead.",
     );
   else
     line(
@@ -1505,4 +1523,140 @@ function renderResearch(m, halted) {
   };
   filter.oninput = display;
   display();
+}
+
+function renderPool(pool, m, paid) {
+  const panel = panelFor("pool", pool?.total);
+  if (!pool?.total) return;
+  const send = (action, creatorId, extra = {}) =>
+    request({ action, creatorId, ...extra }, "/pool");
+  function link(parent, label, url) {
+    const a = line(parent, "a", label + " ↗");
+    a.href = url;
+    a.target = "_blank";
+    a.rel = "noreferrer";
+    return a;
+  }
+  const status = (id) => "https://x.com/i/status/" + id;
+  function receipt(parent, label, action, r) {
+    button(parent, label, () => {
+      const answer = prompt(
+        "Paste the actual X post URL. This logs a manual report only.",
+      );
+      if (!answer) return;
+      const match = answer
+        .trim()
+        .match(
+          /^https:\/\/(?:www\.)?(?:twitter|x)\.com\/(\w+)\/status\/(\d{1,20})(?:\?.*)?$/,
+        );
+      if (
+        !match ||
+        (action === "contact" &&
+          match[1].toLowerCase() !== m.handle.toLowerCase())
+      )
+        return alert("Check the post link and account.");
+      send(action, r.creatorId, {
+        receipt: match[2],
+        ...(action === "contact" ? { postId: r.postId } : {}),
+      });
+    });
+  }
+  line(
+    panel,
+    "small",
+    paid ? "SAVED ACCOUNTS" : "SAVED ACCOUNTS · PAID DISCOVERY OFF",
+  );
+  line(panel, "h2", "Conversations to review");
+  metrics(panel, [
+    ["Saved", pool.total],
+    ["Drafts", pool.drafts.length],
+    ["Reported sends", pool.contacts],
+    ["Responses", pool.responses],
+  ]);
+  line(
+    panel,
+    "p",
+    "Read the thread and check the author first. Skip unsafe or unwelcome conversations. Only record a send after posting from @" +
+      m.handle +
+      ".",
+  );
+  if (!pool.active)
+    line(
+      panel,
+      "p",
+      "Review requires an active sprint, a connected account and browser drafts enabled.",
+    );
+  for (const r of [...pool.drafts, ...pool.picks]) {
+    const card = line(panel, "div", "", "opportunity");
+    line(
+      card,
+      "strong",
+      r.topic +
+        " · " +
+        (r.draft ? "Manual review" : r.reply ? "Commenter" : "Author"),
+    );
+    const links = line(card, "div", "", "links");
+    link(links, "Profile", "https://x.com/i/user/" + r.creatorId);
+    link(links, "Read source", status(r.postId));
+    if (!pool.active) continue;
+    if (r.draft) {
+      line(card, "p", r.draft, "copy");
+      line(card, "small", "Expires " + dateLabel(r.expires));
+      const intent = new URL("https://twitter.com/intent/tweet");
+      intent.searchParams.set("in_reply_to", r.postId);
+      intent.searchParams.set("text", r.draft);
+      const a = link(card, "Review in X", intent.href);
+      a.onclick = (event) => {
+        if (Date.now() >= r.expires) {
+          event.preventDefault();
+          request();
+        }
+      };
+      receipt(card, "Log sent reply", "contact", r);
+    } else {
+      const details = fold(card, "Review a recent post");
+      line(
+        details,
+        "p",
+        "Use a post from the same account within 48 hours. Confirm replies are welcome. Source text is checked locally on the worker and discarded.",
+      );
+      const post = line(details, "input", "");
+      post.value = status(r.postId);
+      post.setAttribute("aria-label", "Post URL");
+      const source = line(details, "textarea", "");
+      source.placeholder = "Full public post text";
+      const draft = line(details, "textarea", "");
+      draft.placeholder =
+        "Personal reply, or leave blank to try a campaign suggestion";
+      button(details, "I checked this thread · prepare draft", () => {
+        const match = post.value
+          .trim()
+          .match(
+            /^https:\/\/(?:www\.)?(?:twitter|x)\.com\/(?:\w+|i\/web)\/status\/(\d{1,20})(?:\?.*)?$/,
+          );
+        if (!match || !source.value.trim())
+          return alert("Enter a post link and full text.");
+        send("review", r.creatorId, {
+          postId: match[1],
+          source: source.value.trim(),
+          checked: true,
+          ...(draft.value.trim() ? { draft: draft.value.trim() } : {}),
+        });
+      });
+    }
+    button(card, "Skip", () => send("skip", r.creatorId));
+    button(card, "Exclude", () => {
+      if (confirm("Exclude this creator from all campaigns?"))
+        send("block", r.creatorId);
+    });
+  }
+  if (pool.receipts.length) {
+    const records = fold(panel, "Manually logged conversations");
+    for (const r of pool.receipts) {
+      const group = line(records, "div", "", "links");
+      link(group, "Sent reply", status(r.receipt));
+      if (r.response) link(group, "Response", status(r.response));
+      else if (pool.active) receipt(group, "Log response", "response", r);
+    }
+  }
 }

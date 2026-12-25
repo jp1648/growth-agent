@@ -1,6 +1,6 @@
 import { readSource } from "./replies.mjs";
 import { client as transport } from "./clients.mjs";
-import { reserve } from "./operations.mjs";
+import { reserve, discoveryEnabled } from "./operations.mjs";
 import { z } from "zod";
 import { iso } from "../planner.mjs";
 import { metrics, publish, signals } from "../contracts.mjs";
@@ -202,6 +202,8 @@ export function liveTransport(env, db, clock = Date.now) {
     )
       throw Error("read-only search");
     const search = path.startsWith("tweets/search/");
+    if (search && !discoveryEnabled(env))
+      throw Error("Paid discovery disabled");
     const profiles =
       search && new URLSearchParams(path.split("?")[1]).has("expansions");
     const cost = body ? 20 : profiles ? 15 : search ? 5 : 1;

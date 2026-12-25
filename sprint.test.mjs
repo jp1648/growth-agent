@@ -38,13 +38,14 @@ test("filter abuse, targeting, and similar messages before review", () => {
     0,
   );
 });
-function fixture(t) {
+function fixture(t, overrides = {}) {
   const db = store();
   t.after(() => db.close());
   const env = {
     SPRINT_START_UTC: new Date(start).toISOString(),
     X_BUDGET_CENTS: "1500",
     ATTRIBUTION_KEY: randomUUID(),
+    ...overrides,
   };
   const owner = {
     connected: true,
@@ -55,7 +56,9 @@ function fixture(t) {
       site: "https://site.test/",
       strategy: [{ topic: "Photography" }],
     },
-    posts: [{ postId: "12", attempted: start }],
+    posts: [
+      { postId: "12", attempted: start, body: "New workshop hours announced." },
+    ],
   };
   let state = { time: start, reads: 0, scans: 0, creates: 0, totals: 0 };
   t.mock.method(globalThis, "fetch", async (url, options) => {
@@ -150,4 +153,20 @@ test("daily account readings and targeted rotation survive restarts, pause and b
   state.time += 24 * hour;
   await boot().tick();
   assert.equal(state.samples, 2);
+});
+test("paid discovery disabled preserves creative, insights and campaign measurement", async (t) => {
+  const { boot, state, db, owner } = fixture(t, { PAID_DISCOVERY: "off" });
+  owner.campaign.distribution = {
+    series: [{ name: "Photo walk", audience: "Photography" }],
+  };
+  const s = boot();
+  await s.tick();
+  state.time += 25 * hour;
+  await boot().tick();
+  assert.equal(state.scans, 0);
+  assert.equal(state.creates, 2);
+  assert.equal(state.samples, 2);
+  assert.equal(state.totals, 2);
+  assert.ok(state.reads);
+  assert.deepEqual(s.status().issues, []);
 });

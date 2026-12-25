@@ -206,7 +206,7 @@ test("custom editorial searches stay read only, ignore marketing and reject sear
     scan.last.ideas.every(
       (idea) =>
         idea.text.includes("weekend project") &&
-        !/oddpair|https:|@/i.test(idea.text),
+        !/anonymous chat for adults|https:|@/i.test(idea.text),
     ),
   );
   assert.equal(worker.status().queue.length, 0);

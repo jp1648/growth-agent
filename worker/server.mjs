@@ -1,4 +1,5 @@
-import { stop, operations } from "./operations.mjs";
+import { savedPool } from "./pool.mjs";
+import { stop, operations, discoveryEnabled } from "./operations.mjs";
 import { sprint } from "./sprint.mjs";
 import { accountManager } from "./account.mjs";
 import { createServer } from "node:http";
@@ -50,7 +51,10 @@ function boot() {
       })
     : null;
   if (plan) db.set("running", false);
+  const pool = plan ? savedPool(db, manager.status().campaign.key) : null;
   const status = () => ({
+    paidDiscovery: discoveryEnabled(env),
+    pool: pool?.status(plan.status().running) ?? null,
     reviewOnly,
     sprint: plan?.status() ?? null,
     ops: operations(db, env, Date.now()),
@@ -133,6 +137,7 @@ function boot() {
         req.method !== "POST" ||
         !(
           req.url === "/command" ||
+          (pool && req.url === "/pool") ||
           (manager && ["/account", "/oauth/start"].includes(req.url))
         )
       )
@@ -143,10 +148,20 @@ function boot() {
       req.setEncoding("utf8");
       for await (const chunk of req) {
         body += chunk;
-        if (body.length > 4096) return send(413, { error: "Too large" });
+        if (body.length > (req.url === "/pool" ? 131072 : 4096))
+          return send(413, { error: "Too large" });
+      }
+      if (req.url === "/pool") {
+        pool.execute(JSON.parse(body), plan.status().running);
+        return send(200, status());
       }
       if (req.url === "/command") {
         const control = JSON.parse(body);
+        if (
+          !discoveryEnabled(env) &&
+          ["scan", "mentions"].includes(control.action)
+        )
+          return send(409, { error: "Paid discovery disabled" });
         if (["halt", "resume"].includes(control.action)) {
           z.strictObject({ action: z.enum(["halt", "resume"]) }).parse(control);
           stop(db, control.action === "halt", Date.now());
@@ -212,7 +227,7 @@ function boot() {
     }
   });
   server.listen(Number(env.PORT ?? 8080), "0.0.0.0", () =>
-    console.log("Worker ready", kind),
+    console.log("Worker ready", kind, server.address().port),
   );
   process.on("SIGTERM", () => {
     clearInterval(timer);

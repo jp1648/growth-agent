@@ -116,7 +116,7 @@ test("finite catalog fits, rotates, and never interpolates outside text", () => 
       }
       assert.equal(p.variant, i);
       assert.ok(p.text.length <= 280);
-      assert.match(p.text, /18\+.*\nhttps:\/\/oddpair\.example\//);
+      assert.match(p.text, /18\+.*\nhttps:\/\/chat\.example\//);
       rows.push({ draft: p });
     }
   }

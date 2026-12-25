@@ -6,7 +6,7 @@ export function simulator(db, clock) {
   const account = "90001";
   return {
     account,
-    destination: "https://oddpair.example/",
+    destination: "https://chat.example/",
     async request(path, body) {
       if (path.startsWith("tweets/search/recent?")) {
         const now = db.get("epoch") ?? clock();
